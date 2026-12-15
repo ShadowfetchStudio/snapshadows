@@ -72,4 +72,4 @@ Run `./scripts/test.sh` for XCTest. On a Mac with a graphical session, `./script
 
 Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause, replay, and crash recovery are outside this preview.
 
-**License** — A license has not yet been selected.
+**License** — [MIT](LICENSE).
