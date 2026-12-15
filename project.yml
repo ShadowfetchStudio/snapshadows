@@ -1,0 +1,71 @@
+name: SnapShadows
+options:
+  bundleIdPrefix: studio.shadowfetch
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+  groupSortPosition: top
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GENERATE_INFOPLIST_FILE: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+targets:
+  SnapShadows:
+    type: application
+    platform: macOS
+    sources:
+      - path: SnapShadows
+        excludes:
+          - Resources/SnapShadows.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: studio.shadowfetch.snapshadows
+        PRODUCT_NAME: SnapShadows
+        INFOPLIST_KEY_CFBundleDisplayName: SnapShadows
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 ShadowCode"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "SnapShadows uses your microphone only when you turn it on for a recording."
+        INFOPLIST_KEY_NSAudioCaptureUsageDescription: "Include sound from your Mac when you choose System Audio for a recording."
+        INFOPLIST_KEY_NSScreenCaptureUsageDescription: "Capture the display, window or region you select and save it on your Mac."
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: SnapShadows/Resources/SnapShadows.entitlements
+  SnapShadowsTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: SnapShadows
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: studio.shadowfetch.snapshadows.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SnapShadows.app/Contents/MacOS/SnapShadows"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  SnapShadows:
+    build:
+      targets:
+        SnapShadows: all
+        SnapShadowsTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - name: SnapShadowsTests
+          parallelizable: false
+    archive:
+      config: Release
