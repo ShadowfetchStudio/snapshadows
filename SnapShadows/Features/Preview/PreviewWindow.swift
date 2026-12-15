@@ -3,6 +3,28 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Image loading and PNG encoding can complete out of order. Commit only the
+/// latest request for this board, and respect copies made by another app.
+@MainActor
+enum ClipboardWrite {
+    private static var pending: [NSPasteboard.Name: UUID] = [:]
+
+    static func perform(on board: NSPasteboard, prepare: () async throws -> NSPasteboardItem) async throws {
+        try Task.checkCancellation()
+        let id = UUID()
+        let change = board.changeCount
+        pending[board.name] = id
+        defer {
+            if pending[board.name] == id { pending[board.name] = nil }
+        }
+        let item = try await prepare()
+        try Task.checkCancellation()
+        guard pending[board.name] == id, board.changeCount == change else { throw CancellationError() }
+        board.clearContents()
+        guard board.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
+    }
+}
+
 enum ImageFile {
     static func isReadable(_ type: String?) -> Bool {
         guard let type else { return false }
@@ -35,30 +57,31 @@ enum ImageFile {
     /// format and as PNG, because many apps only accept PNG or TIFF when pasting.
     @MainActor
     static func copy(_ url: URL, to pasteboard: NSPasteboard = .general) async throws {
-        let payload = try await Task.detached(priority: .userInitiated) { () -> [(String, Data)] in
-            let data = try Data(contentsOf: url)
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let type = CGImageSourceGetType(source) as String?, isReadable(type),
-                  CGImageSourceGetStatus(source) == .statusComplete else {
-                throw CocoaError(.fileReadCorruptFile)
+        try await ClipboardWrite.perform(on: pasteboard) {
+            let payload = try await Task.detached(priority: .userInitiated) { () -> [(String, Data)] in
+                let data = try Data(contentsOf: url)
+                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let type = CGImageSourceGetType(source) as String?, isReadable(type),
+                      CGImageSourceGetStatus(source) == .statusComplete else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                if type == UTType.png.identifier { return [(type, data)] }
+                guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let png = NSMutableData()
+                guard let output = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
+                else { throw CocoaError(.fileWriteUnknown) }
+                CGImageDestinationAddImage(output, image, nil)
+                guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
+                return [(type, data), (UTType.png.identifier, png as Data)]
+            }.value
+            let item = NSPasteboardItem()
+            for (type, data) in payload {
+                guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else { throw CocoaError(.fileWriteUnknown) }
             }
-            if type == UTType.png.identifier { return [(type, data)] }
-            guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            let png = NSMutableData()
-            guard let output = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
-            else { throw CocoaError(.fileWriteUnknown) }
-            CGImageDestinationAddImage(output, image, nil)
-            guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
-            return [(type, data), (UTType.png.identifier, png as Data)]
-        }.value
-        let item = NSPasteboardItem()
-        for (type, data) in payload {
-            guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else { throw CocoaError(.fileWriteUnknown) }
+            return item
         }
-        pasteboard.clearContents()
-        guard pasteboard.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
     }
 }
 

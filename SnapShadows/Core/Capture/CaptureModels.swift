@@ -143,10 +143,23 @@ struct FileNaming: Equatable, Sendable {
             .replacingOccurrences(of: "{date}", with: day)
             .replacingOccurrences(of: "{time}", with: time)
         // Finder shows ":" as "/" and "/" separates paths. Neither may appear in a name.
-        name = String(name.map { $0 == "/" || $0 == ":" ? "-" : $0 }.filter { !$0.isNewline && $0 != "\0" })
+        // Replace separators even when a combining mark follows the slash. Leave room
+        // for the extension and collision suffix without splitting a composed character.
+        var cleaned = ""
+        for scalar in name.unicodeScalars {
+            if CharacterSet.controlCharacters.contains(scalar) && scalar.value != 0x200D { continue }
+            if CharacterSet.newlines.contains(scalar) { continue }
+            cleaned.unicodeScalars.append(scalar == "/" || scalar == ":" ? "-" : scalar)
+        }
+        name = ""
+        var remaining = 200
+        for character in cleaned.drop(while: { $0.isWhitespace || $0 == "." }) {
+            let length = character.utf8.count
+            guard length <= remaining else { break }
+            name.append(character)
+            remaining -= length
+        }
         name = name.trimmingCharacters(in: .whitespaces)
-        while name.hasPrefix(".") { name.removeFirst() }
-        name = String(name.prefix(200)).trimmingCharacters(in: .whitespaces)
         if name.isEmpty || name.hasPrefix(StagedFile.prefix) {
             return Self().baseName(mode: mode, target: target, date: date)
         }

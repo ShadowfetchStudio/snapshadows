@@ -283,3 +283,50 @@ final class CropTests: XCTestCase {
         print("20 synthetic 800 × 500 PNG crops took \(start.duration(to: .now))")
     }
 }
+
+final class CaptureIntegrityTests: XCTestCase {
+    func testUnicodeCollisionsPublishWithoutStrandingPartials() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = MediaStore()
+        let image = try solidImage()
+        let family = "👨‍👩‍👧‍👦"
+        let naming = FileNaming(String(repeating: family, count: 180))
+        let expected = String(repeating: family, count: 8)
+        for i in 1...12 {
+            let saved = try await store.saveImage(image, in: folder, naming: naming)
+            XCTAssertEqual(saved.name, expected + (i == 1 ? "" : " (\(i))") + ".png")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 12)
+        XCTAssertTrue(MediaStore.unfinishedFiles(in: folder).isEmpty)
+        let tricky = FileNaming("a/\u{301}b:\u{301}c\u{0}\n").baseName(mode: .screenshot, target: nil, date: Date())
+        XCTAssertFalse(tricky.unicodeScalars.contains { "/:\0\n".unicodeScalars.contains($0) })
+    }
+
+    @MainActor
+    func testLateClipboardCommitRespectsNewerCopiesAndCancellation() async throws {
+        let board = NSPasteboard(name: .init("SnapShadows.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        func item(_ text: String) -> NSPasteboardItem {
+            let value = NSPasteboardItem()
+            value.setString(text, forType: .string)
+            return value
+        }
+        for index in 0..<100 {
+            let value = "New \(index)"
+            do {
+                try await ClipboardWrite.perform(on: board) {
+                    if index.isMultiple(of: 2) {
+                        board.clearContents()
+                        board.setString(value, forType: .string)
+                    } else {
+                        try await ClipboardWrite.perform(on: board) { item(value) }
+                    }
+                    return item("Stale")
+                }
+                XCTFail("A stale request committed")
+            } catch is CancellationError {}
+            XCTAssertEqual(board.string(forType: .string), value)
+        }
+    }
+}

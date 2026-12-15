@@ -72,12 +72,12 @@ struct CropExport: Transferable {
 
     @MainActor
     func copy(to pasteboard: NSPasteboard) async throws {
-        let data = try await png()
-        try Task.checkCancellation()
-        let item = NSPasteboardItem()
-        guard item.setData(data, forType: .png) else { throw CocoaError(.fileWriteUnknown) }
-        pasteboard.clearContents()
-        guard pasteboard.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
+        try await ClipboardWrite.perform(on: pasteboard) {
+            let data = try await png()
+            let item = NSPasteboardItem()
+            guard item.setData(data, forType: .png) else { throw CocoaError(.fileWriteUnknown) }
+            return item
+        }
     }
 }
 

@@ -142,7 +142,9 @@ actor MediaStore: MediaStoring {
     }
 
     nonisolated static func isLegacyName(_ name: String) -> Bool {
-        name.range(of: #"^(Screenshot|Recording) \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}( \(\d+\))?\.(png|mov)$"#,
+        // Most files in a mixed folder are unrelated. Avoid compiling a regex for each one.
+        guard name.hasPrefix("Screenshot ") || name.hasPrefix("Recording ") else { return false }
+        return name.range(of: #"^(Screenshot|Recording) \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}( \(\d+\))?\.(png|mov)$"#,
                    options: .regularExpression) != nil
     }
 

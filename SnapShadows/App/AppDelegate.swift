@@ -107,7 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
                 var copied = false
                 if request.copiesImage && media.isImage {
                     do { try await ImageFile.copy(media.url); copied = true }
-                    catch {
+                    catch is CancellationError {
+                        // A newer clipboard action won. The original is still available in the panel.
+                    } catch {
                         self.report(error, title: media.isSaved ? "Saved, but couldn’t copy the image"
                                                                 : "Couldn’t copy the screenshot")
                     }
@@ -258,6 +260,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             do {
                 try await ImageFile.copy(media.url)
                 status?.confirm("Screenshot copied")
+            } catch is CancellationError {
+                status?.confirm("Clipboard changed · copy skipped")
             } catch { report(error, title: "Couldn’t copy the screenshot") }
         }
     }
