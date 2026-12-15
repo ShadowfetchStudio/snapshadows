@@ -98,4 +98,23 @@ final class PreferencesTests: XCTestCase {
             XCTAssertEqual(pasteboard.data(forType: .png), png)
         }
     }
+
+    @MainActor
+    func testCaptureOnReleaseDefaultsOnPersistsAndReachesTheRequest() {
+        let memory = MemoryPreferences()
+        // Settings saved before this option existed keep everything else and turn it on.
+        let older = #"{"delay":3,"format":"jpeg","afterCapture":"saveAndCopy","filenamePattern":"{date}"}"#
+        memory.set(Data(older.utf8), forKey: "capturePreferences.v1")
+        let prefs = Preferences(defaults: memory)
+        XCTAssertTrue(prefs.values.captureOnRelease)
+        XCTAssertEqual(prefs.values.delay, .three)
+        XCTAssertEqual(prefs.values.format, .jpeg)
+        XCTAssertEqual(prefs.values.afterCapture, .saveAndCopy)
+        XCTAssertTrue(prefs.request(.screenshot, .region).captureOnRelease)
+
+        prefs.values.captureOnRelease = false
+        XCTAssertFalse(Preferences(defaults: memory).values.captureOnRelease)
+        XCTAssertFalse(prefs.request(.screenshot, .region).captureOnRelease)
+        XCTAssertTrue(Preferences(defaults: MemoryPreferences()).values.captureOnRelease)
+    }
 }

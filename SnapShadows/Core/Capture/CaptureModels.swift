@@ -220,12 +220,14 @@ struct CaptureRequest: Sendable, Equatable {
     let preview: PreviewStyle
     let format: ImageFormat
     let naming: FileNaming
+    /// Screenshot regions only: capture when the drag ends instead of waiting for Return.
+    let captureOnRelease: Bool
     var previousRegion: DisplayRegion?
 
     init(mode: CaptureMode, target: CaptureTarget, folder: URL, delay: CaptureDelay = .none,
          video: RecordingOptions = RecordingOptions(), afterCapture: AfterCapture = .save,
          preview: PreviewStyle = .none, format: ImageFormat = .png, naming: FileNaming = FileNaming(),
-         previousRegion: DisplayRegion? = nil) {
+         captureOnRelease: Bool = true, previousRegion: DisplayRegion? = nil) {
         self.mode = mode
         self.target = target
         self.folder = folder
@@ -235,6 +237,7 @@ struct CaptureRequest: Sendable, Equatable {
         self.preview = preview
         self.format = format
         self.naming = naming
+        self.captureOnRelease = captureOnRelease
         self.previousRegion = previousRegion
     }
 

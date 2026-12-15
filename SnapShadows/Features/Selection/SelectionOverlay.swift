@@ -15,14 +15,16 @@ private final class ChooserPanel: NSPanel {
 final class SelectionOverlay: NSObject {
     private let mode: CaptureMode
     private let target: CaptureTarget
+    private let captureOnRelease: Bool
     private var panels: [ChooserPanel] = []
     private var continuation: CheckedContinuation<DisplayChoice, Error>?
     private weak var current: SelectorCanvas?
     private var previousApp: NSRunningApplication?
 
-    init(mode: CaptureMode, target: CaptureTarget) {
+    init(mode: CaptureMode, target: CaptureTarget, captureOnRelease: Bool = true) {
         self.mode = mode
         self.target = target
+        self.captureOnRelease = captureOnRelease
     }
 
     func choose() async throws -> DisplayChoice {
@@ -47,7 +49,8 @@ final class SelectionOverlay: NSObject {
                 panel.isReleasedWhenClosed = false
                 panel.acceptsMouseMovedEvents = true
                 panel.animationBehavior = .none
-                let canvas = SelectorCanvas(screen: screen, target: target, mode: mode)
+                let canvas = SelectorCanvas(screen: screen, target: target, mode: mode,
+                                            captureOnRelease: captureOnRelease)
                 canvas.onCancel = { [weak self] in self?.cancel() }
                 canvas.onAccept = { [weak self] choice in self?.complete(.success(choice)) }
                 canvas.onFocus = { [weak self, weak canvas] in
@@ -118,7 +121,11 @@ private final class SelectorCanvas: NSView {
     private let screen: NSScreen
     private let target: CaptureTarget
     private let mode: CaptureMode
+    private let captureOnRelease: Bool
     private var drag: Drag?
+    /// Latched when Shift is down at any point of a drag, so letting go of Shift a moment
+    /// before the mouse still keeps the outline for adjusting.
+    private var holdingAdjust = false
     private var selection: CGRect? {
         didSet {
             needsDisplay = true
@@ -137,18 +144,25 @@ private final class SelectorCanvas: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    init(screen: NSScreen, target: CaptureTarget, mode: CaptureMode) {
+    init(screen: NSScreen, target: CaptureTarget, mode: CaptureMode, captureOnRelease: Bool) {
         self.screen = screen
         self.target = target
         self.mode = mode
+        self.captureOnRelease = captureOnRelease
         super.init(frame: CGRect(origin: .zero, size: screen.frame.size))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("\(mode.verb) \(target.name) on \(screen.localizedName)")
+        let drawing = capturesOnRelease
+            ? "Drag to capture. Hold Shift while dragging to adjust the region first."
+            : "Drag to select."
         setAccessibilityHelp(target == .region
-            ? "Drag to select, or press Space for a centered region. Arrows move, Option plus arrows resize. Return confirms. Escape cancels."
+            ? "\(drawing) Space selects a centered region. Arrows move, Option plus arrows resize. Return confirms. Escape cancels."
             : "Click this screen or press Return. Tab switches screens. Escape cancels.")
     }
+
+    /// Screenshot regions capture when a drag ends; recordings always wait for confirmation.
+    private var capturesOnRelease: Bool { captureOnRelease && mode == .screenshot && target == .region }
 
     required init?(coder: NSCoder) { nil }
 
@@ -188,6 +202,7 @@ private final class SelectorCanvas: NSView {
 
     func resetSelection() {
         drag = nil
+        holdingAdjust = false
         selection = nil
         acceptRect = .zero
         cancelRect = .zero
@@ -214,11 +229,13 @@ private final class SelectorCanvas: NSView {
         } else {
             selection = nil
             drag = .draw(p)
+            holdingAdjust = event.modifierFlags.contains(.shift)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if event.modifierFlags.contains(.shift) { holdingAdjust = true }
         switch drag {
         case .draw(let start):
             selection = CGRect(x: start.x, y: start.y, width: p.x - start.x, height: p.y - start.y)
@@ -232,10 +249,33 @@ private final class SelectorCanvas: NSView {
         }
     }
 
+    override func flagsChanged(with event: NSEvent) {
+        if case .draw = drag, event.modifierFlags.contains(.shift) { holdingAdjust = true }
+        super.flagsChanged(with: event)
+    }
+
     override func mouseUp(with event: NSEvent) {
+        let gesture: SelectionRelease.Gesture? = switch drag {
+        case .draw: .draw
+        case .move: .move
+        case .resize: .resize
+        case nil: nil
+        }
+        let adjust = holdingAdjust || event.modifierFlags.contains(.shift)
         drag = nil
-        if let selection, selection.width < 2 || selection.height < 2 { self.selection = nil }
+        holdingAdjust = false
         needsDisplay = true
+        switch SelectionRelease.decide(gesture, selection: selection, mode: mode,
+                                       captureOnRelease: capturesOnRelease, holdingAdjust: adjust) {
+        case .capture:
+            // Closes the overlay. If the region is rejected it beeps and the outline stays adjustable.
+            accept()
+            return
+        case .discard:
+            if selection != nil { selection = nil }
+        case .adjust:
+            break
+        }
         updateCursor(event)
     }
 
@@ -270,7 +310,7 @@ private final class SelectorCanvas: NSView {
         guard let id = screen.displayID else { onCancel?(); return }
         if target == .display {
             onAccept?(DisplayChoice(id: id, region: nil))
-        } else if let selection, selection.width >= 2, selection.height >= 2,
+        } else if let selection, SelectionRelease.isUsable(selection),
                   let region = try? DisplayRegion(displayID: id, screenFrame: screen.frame,
                                                   globalSelection: selection.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY),
                                                   scale: screen.backingScaleFactor) {
@@ -318,8 +358,10 @@ private final class SelectorCanvas: NSView {
                 drawText(mode.verb + "  ↩", in: acceptRect, weight: .semibold, color: .alternateSelectedControlTextColor)
             }
         } else {
-            let title = isDisplay ? "Click to \(mode.verb.lowercased()) this display" : "Drag to select a region"
-            let hint = isDisplay ? "Tab switches displays" : "Space selects a centered area"
+            let title = isDisplay ? "Click to \(mode.verb.lowercased()) this display"
+                : capturesOnRelease ? "Drag to capture a region" : "Drag to select a region"
+            let hint = isDisplay ? "Tab switches displays"
+                : capturesOnRelease ? "Hold Shift to adjust first" : "Space selects a centered area"
             let bar = CGRect(x: bounds.midX - 205, y: bounds.midY - 38, width: 410, height: 76)
             drawBar(bar)
             drawText(title, in: bar.offsetBy(dx: 0, dy: 11), weight: .semibold, size: 16)

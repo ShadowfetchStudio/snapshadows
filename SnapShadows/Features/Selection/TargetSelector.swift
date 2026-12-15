@@ -31,7 +31,8 @@ final class TargetSelector: TargetSelecting {
             guard region == repeatableRegion else { throw CaptureIssue.targetLost }
             choice = DisplayChoice(id: region.displayID, region: region)
         } else {
-            let chooser = SelectionOverlay(mode: request.mode, target: request.target)
+            let chooser = SelectionOverlay(mode: request.mode, target: request.target,
+                                           captureOnRelease: request.captureOnRelease)
             overlay = chooser
             choice = try await chooser.choose()
             overlay = nil

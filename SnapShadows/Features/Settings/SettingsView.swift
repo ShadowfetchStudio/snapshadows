@@ -76,6 +76,8 @@ private struct GeneralSettings: View {
                         Text(delay.label).tag(delay)
                     }
                 }
+                Toggle("Capture when I release the mouse", isOn: $preferences.values.captureOnRelease)
+                    .help("Screenshot regions are taken as soon as you finish dragging. Hold Shift while dragging to adjust the region first. Recordings always wait for Record.")
             } header: {
                 Text("Capture")
             } footer: {

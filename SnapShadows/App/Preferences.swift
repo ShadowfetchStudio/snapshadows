@@ -11,11 +11,13 @@ final class Preferences {
         var preview: PreviewStyle = .floating
         var format: ImageFormat = .png
         var filenamePattern = FileNaming.standardPattern
+        /// A finished screenshot region drag captures at once. Holding Shift while dragging keeps the outline.
+        var captureOnRelease = true
 
         init() {}
 
         private enum CodingKeys: String, CodingKey {
-            case folder, delay, video, afterCapture, preview, format, filenamePattern
+            case folder, delay, video, afterCapture, preview, format, filenamePattern, captureOnRelease
             // Written by 0.1.x. Read once so an upgrade keeps the user's choices.
             case copyPNG, showPreview
         }
@@ -41,6 +43,7 @@ final class Preferences {
             format = (try? values.decodeIfPresent(ImageFormat.self, forKey: .format)) ?? .png
             filenamePattern = (try? values.decodeIfPresent(String.self, forKey: .filenamePattern))
                 ?? FileNaming.standardPattern
+            captureOnRelease = (try? values.decodeIfPresent(Bool.self, forKey: .captureOnRelease)) ?? true
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -52,6 +55,7 @@ final class Preferences {
             try values.encode(preview, forKey: .preview)
             try values.encode(format, forKey: .format)
             try values.encode(filenamePattern, forKey: .filenamePattern)
+            try values.encode(captureOnRelease, forKey: .captureOnRelease)
         }
     }
 
@@ -75,7 +79,8 @@ final class Preferences {
     func request(_ mode: CaptureMode, _ target: CaptureTarget, repeating region: DisplayRegion? = nil) -> CaptureRequest {
         CaptureRequest(mode: mode, target: target, folder: folder, delay: values.delay, video: values.video,
                        afterCapture: values.afterCapture, preview: values.preview, format: values.format,
-                       naming: FileNaming(values.filenamePattern), previousRegion: region)
+                       naming: FileNaming(values.filenamePattern), captureOnRelease: values.captureOnRelease,
+                       previousRegion: region)
     }
 
     func chooseFolder() {

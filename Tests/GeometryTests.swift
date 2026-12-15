@@ -97,4 +97,52 @@ final class GeometryTests: XCTestCase {
             XCTAssertEqual(region.sourceRect.height * region.scale, CGFloat(region.pixels.height))
         }
     }
+
+    func testFinishedScreenshotDragCapturesOnRelease() {
+        let region = CGRect(x: 10, y: 20, width: 300, height: 188)
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: region, mode: .screenshot,
+                                               captureOnRelease: true, holdingAdjust: false), .capture)
+        // Exactly the minimum size is still a deliberate selection.
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: CGRect(x: 0, y: 0, width: 2, height: 2),
+                                               mode: .screenshot, captureOnRelease: true, holdingAdjust: false),
+                       .capture)
+    }
+
+    func testShiftSettingAndRecordingsKeepTheOutlineForAdjusting() {
+        let region = CGRect(x: 10, y: 20, width: 300, height: 188)
+        // Holding Shift during the drag keeps the confirm step.
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: region, mode: .screenshot,
+                                               captureOnRelease: true, holdingAdjust: true), .adjust)
+        // The setting is off.
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: region, mode: .screenshot,
+                                               captureOnRelease: false, holdingAdjust: false), .adjust)
+        // Recording areas always wait for Record.
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: region, mode: .recording,
+                                               captureOnRelease: true, holdingAdjust: false), .adjust)
+        // Moving or resizing an outline that is already there is adjusting, not a new capture.
+        for gesture in [SelectionRelease.Gesture.move, .resize] {
+            XCTAssertEqual(SelectionRelease.decide(gesture, selection: region, mode: .screenshot,
+                                                   captureOnRelease: true, holdingAdjust: false), .adjust)
+        }
+        // A Space-centered selection has no drag behind it.
+        XCTAssertEqual(SelectionRelease.decide(nil, selection: region, mode: .screenshot,
+                                               captureOnRelease: true, holdingAdjust: false), .adjust)
+    }
+
+    func testAccidentalClicksAndTinyDragsNeverCapture() {
+        let tiny = [CGRect(x: 5, y: 5, width: 1.9, height: 400), CGRect(x: 5, y: 5, width: 400, height: 1),
+                    CGRect(x: 5, y: 5, width: 0, height: 0), CGRect.null]
+        for selection in tiny {
+            for gesture in [SelectionRelease.Gesture.draw, .move, .resize] {
+                XCTAssertEqual(SelectionRelease.decide(gesture, selection: selection, mode: .screenshot,
+                                                       captureOnRelease: true, holdingAdjust: false),
+                               .discard, "\(selection)")
+            }
+        }
+        // A plain click clears any outline: there is no selection left to capture.
+        XCTAssertEqual(SelectionRelease.decide(.draw, selection: nil, mode: .screenshot,
+                                               captureOnRelease: true, holdingAdjust: false), .discard)
+        XCTAssertFalse(SelectionRelease.isUsable(nil))
+        XCTAssertTrue(SelectionRelease.isUsable(CGRect(x: 0, y: 0, width: 2, height: 2)))
+    }
 }

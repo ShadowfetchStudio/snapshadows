@@ -110,3 +110,32 @@ struct SelectionGeometry {
             .standardized.intersection(bounds)
     }
 }
+
+/// What happens when the mouse button comes up in the region chooser. Kept free of AppKit
+/// so the rule is testable: a fresh screenshot drag captures at once, like ⌘⇧4, unless the
+/// person held Shift during the drag, turned the setting off, or is choosing a recording area.
+enum SelectionRelease: Equatable {
+    /// Take the screenshot now.
+    case capture
+    /// Keep the outline with its handles and Capture button so it can be moved or resized first.
+    case adjust
+    /// Too small to be intentional: clear the outline.
+    case discard
+
+    enum Gesture: Equatable { case draw, move, resize }
+
+    /// Selections narrower or shorter than this, in points, are treated as accidental clicks.
+    static let minimumSide: CGFloat = 2
+
+    static func isUsable(_ selection: CGRect?) -> Bool {
+        guard let selection, !selection.isNull else { return false }
+        return selection.width >= minimumSide && selection.height >= minimumSide
+    }
+
+    static func decide(_ gesture: Gesture?, selection: CGRect?, mode: CaptureMode,
+                       captureOnRelease: Bool, holdingAdjust: Bool) -> Self {
+        guard isUsable(selection) else { return .discard }
+        guard gesture == .draw, mode == .screenshot, captureOnRelease, !holdingAdjust else { return .adjust }
+        return .capture
+    }
+}
