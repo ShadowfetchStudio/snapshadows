@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             }
             return
         }
+        model.scanUnfinished()
         guard let result else { return }
         switch result {
         case .failure(let error): report(error)

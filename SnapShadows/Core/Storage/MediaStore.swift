@@ -25,7 +25,17 @@ struct StagedFile: Sendable {
         let kind = mode == .screenshot ? "Screenshot" : "Recording"
         let suffix = mode == .screenshot ? "png" : "mov"
         baseName = "\(kind) \(stamp.string(from: now))"
-        url = folder.appendingPathComponent("SnapShadows-\(UUID().uuidString).partial.\(suffix)")
+        url = folder.appendingPathComponent("\(Self.prefix)\(UUID().uuidString).partial.\(suffix)")
+    }
+
+    static let prefix = "SnapShadows-"
+
+    /// Matches only names this type creates: the prefix, a UUID and a partial suffix.
+    static func isStagedName(_ name: String) -> Bool {
+        guard name.hasPrefix(prefix) else { return false }
+        let parts = name.dropFirst(prefix.count).split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && UUID(uuidString: String(parts[0])) != nil
+            && parts[1] == "partial" && ["png", "mov"].contains(parts[2])
     }
 
     func destination(index: Int) -> URL {
@@ -63,6 +73,23 @@ actor MediaStore: MediaStoring {
     init(policy: DiskPolicy = DiskPolicy(), capacity: @escaping Capacity = MediaStore.availableBytes) {
         self.policy = policy
         self.capacity = capacity
+    }
+
+    /// Staged files from an earlier session that never reached their final name, oldest first.
+    /// They are listed so the user can inspect them. SnapShadows never deletes them.
+    nonisolated static func unfinishedFiles(in folder: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+        ) else { return [] }
+        let staged = items.compactMap { url -> (URL, Date)? in
+            let name = url.lastPathComponent
+            guard StagedFile.isStagedName(name),
+                  let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true else { return nil }
+            return (url, values.contentModificationDate ?? .distantPast)
+        }
+        return staged.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
     nonisolated static func availableBytes(at url: URL) throws -> Int64? {

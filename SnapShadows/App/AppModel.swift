@@ -23,6 +23,9 @@ final class AppModel {
     var mode: CaptureMode = .screenshot
     var repeatable: DisplayRegion?
     var settingsSection: SettingsSection = .general
+    /// Partial files left by an interrupted session in the current save folder.
+    private(set) var unfinished: [URL] = []
+    @ObservationIgnored private var scan: Task<Void, Never>?
 
     init(defaults: any PreferenceStore = UserDefaults.standard) {
         preferences = Preferences(defaults: defaults)
@@ -34,6 +37,27 @@ final class AppModel {
     func refresh() {
         permissions.refresh()
         repeatable = selector.repeatableRegion
+        scanUnfinished()
+    }
+
+    /// Lists leftovers away from the main actor. A capture in progress owns its own staged
+    /// file, so the folder is only scanned while idle.
+    func scanUnfinished() {
+        guard capture.isIdle else { return }
+        let folder = preferences.folder
+        scan?.cancel()
+        scan = Task { [weak self] in
+            let found = await Task.detached(priority: .utility) { MediaStore.unfinishedFiles(in: folder) }.value
+            guard let self, !Task.isCancelled, self.capture.isIdle, self.preferences.folder == folder else { return }
+            if self.unfinished != found { self.unfinished = found }
+        }
+    }
+
+    func revealUnfinished() {
+        actions?.dismissPanel()
+        let existing = unfinished.filter { FileManager.default.fileExists(atPath: $0.path) }
+        if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }
+        scanUnfinished()
     }
 
     func start(_ target: CaptureTarget, repeatLast: Bool = false) {

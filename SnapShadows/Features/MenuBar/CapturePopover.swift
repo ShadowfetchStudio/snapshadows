@@ -16,6 +16,7 @@ struct CapturePopover: View {
             }
         }
         .frame(width: 358)
+        .onChange(of: model.preferences.folder) { model.scanUnfinished() }
         .fixedSize(horizontal: false, vertical: true)
         .onExitCommand {
             if model.capture.phase.isCancellable { model.capture.cancel() }
@@ -137,6 +138,12 @@ struct CapturePopover: View {
             QuickPreferences(model: model, preferences: model.preferences)
                 .padding(.horizontal, 17)
                 .padding(.vertical, 13)
+            if !model.unfinished.isEmpty {
+                Divider()
+                UnfinishedNotice(model: model)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+            }
             if let latest = model.capture.latest {
                 Divider()
                 LatestCapture(model: model, media: latest)
@@ -297,6 +304,33 @@ private struct RecordingQuickSettings: View {
         .toggleStyle(.button)
         .controlSize(.regular)
         .accessibilityLabel(name)
+    }
+}
+
+/// Interrupted sessions can leave staged files behind. Point to them without deleting anything.
+private struct UnfinishedNotice: View {
+    let model: AppModel
+
+    var body: some View {
+        let count = model.unfinished.count
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.title3)
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(count == 1 ? "1 unfinished capture" : "\(count) unfinished captures")
+                    .font(.callout.weight(.medium))
+                Text("Left by an interrupted session. It may be incomplete.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Show in Finder") { model.revealUnfinished() }
+                .controlSize(.small)
+                .accessibilityIdentifier("unfinished.reveal")
+        }
     }
 }
 

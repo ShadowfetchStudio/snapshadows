@@ -95,3 +95,37 @@ final class MediaStoreTests: XCTestCase {
         }
     }
 }
+
+final class UnfinishedFileTests: XCTestCase {
+    func testOnlyStagedNamesAreRecognized() {
+        let id = UUID().uuidString
+        XCTAssertTrue(StagedFile.isStagedName("SnapShadows-\(id).partial.mov"))
+        XCTAssertTrue(StagedFile.isStagedName("SnapShadows-\(id).partial.png"))
+        XCTAssertFalse(StagedFile.isStagedName("SnapShadows-\(id).mov"))
+        XCTAssertFalse(StagedFile.isStagedName("SnapShadows-notauuid.partial.mov"))
+        XCTAssertFalse(StagedFile.isStagedName("SnapShadows-\(id).partial.mov.txt"))
+        XCTAssertFalse(StagedFile.isStagedName("Recording 2026-12-15 at 02.12.18.mov"))
+        XCTAssertFalse(StagedFile.isStagedName("Other-\(id).partial.mov"))
+        let staged = StagedFile(folder: URL(fileURLWithPath: "/tmp"), mode: .recording)
+        XCTAssertTrue(StagedFile.isStagedName(staged.url.lastPathComponent))
+    }
+
+    func testLeftoversAreListedOldestFirstAndNeverRemoved() throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let manager = FileManager.default
+        let older = StagedFile(folder: folder, mode: .recording).url
+        let newer = StagedFile(folder: folder, mode: .screenshot).url
+        try Data("a".utf8).write(to: older)
+        try Data("b".utf8).write(to: newer)
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: older.path)
+        try Data("c".utf8).write(to: folder.appendingPathComponent("Recording 2026-12-15 at 02.12.18.mov"))
+        try manager.createDirectory(at: folder.appendingPathComponent("SnapShadows-\(UUID().uuidString).partial.mov"),
+                                    withIntermediateDirectories: false)
+
+        let found = MediaStore.unfinishedFiles(in: folder)
+        XCTAssertEqual(found.map(\.lastPathComponent), [older.lastPathComponent, newer.lastPathComponent])
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).count, 4)
+        XCTAssertEqual(MediaStore.unfinishedFiles(in: folder.appendingPathComponent("missing")), [])
+    }
+}

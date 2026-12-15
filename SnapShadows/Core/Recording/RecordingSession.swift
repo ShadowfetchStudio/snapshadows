@@ -155,7 +155,9 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     private func armTimeout(seconds: Int) {
         timeout?.cancel()
         timeout = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            // Measure awake time only. A continuous clock keeps running during system sleep,
+            // so a stop requested at sleep would time out on wake and race real finalization.
+            do { try await Task.sleep(for: .seconds(seconds), tolerance: nil, clock: .suspending) } catch { return }
             guard let self else { return }
             self.complete(.failure(self.stopError ?? CaptureIssue.timeout))
         }
