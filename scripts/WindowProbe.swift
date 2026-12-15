@@ -92,7 +92,8 @@ struct WindowProbe {
         print("Source \(resolved.pixels). H.264 available: \(SCRecordingOutputConfiguration().availableVideoCodecTypes.contains(.h264))")
         print("Containers: \(SCRecordingOutputConfiguration().availableOutputFileTypes.map(\.rawValue))")
         let coordinator = CaptureCoordinator(permissions: Permissions(), selector: ProbeWindow(source), store: store)
-        let still = try await exercise(coordinator, mode: .screenshot, preset: .fullHD, folder: folder)
+        let still = try await exercise(coordinator, mode: .screenshot, preset: .fullHD, rate: .thirty, seconds: 0,
+                                       folder: folder)
         print("PNG \(still.pixels), \(still.byteCount) bytes")
         guard still.pixels == resolved.pixels else { throw CaptureIssue.pngEncoding }
 
@@ -102,24 +103,30 @@ struct WindowProbe {
             while !Task.isCancelled {
                 pattern.tick += 1
                 pattern.displayIfNeeded()
-                do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
+                // Faster than the highest capture rate, so every frame slot has new content.
+                do { try await Task.sleep(for: .milliseconds(12)) } catch { return }
             }
         }
         defer { animation.cancel() }
 
-        for preset in VideoPreset.allCases {
-            let saved = try await exercise(coordinator, mode: .recording, preset: preset, folder: folder)
+        var runs: [(VideoPreset, FrameRate, Int)] = [(.fullHD, .thirty, 5), (.hd, .thirty, 3), (.compact, .thirty, 3),
+                                                      (.native, .thirty, 3), (.fullHD, .sixty, 5)]
+        if let long = ProcessInfo.processInfo.environment["PROBE_LONG_SECONDS"].flatMap(Int.init), long > 0 {
+            runs.append((.fullHD, .thirty, long))
+        }
+        for (preset, rate, seconds) in runs {
+            let saved = try await exercise(coordinator, mode: .recording, preset: preset, rate: rate,
+                                           seconds: seconds, folder: folder)
             guard let info = saved.movie else { throw CaptureIssue.invalidMovie }
-            print("MOV \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
+            print("MOV \(preset.label)@\(rate.rawValue) \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
             guard info.duration >= 1, info.audioTracks == 0 else { throw CaptureIssue.invalidMovie }
         }
     }
 
-    private static func exercise(_ capture: CaptureCoordinator, mode: CaptureMode,
-                                 preset: VideoPreset, folder: URL) async throws -> CapturedMedia {
-        let options = RecordingOptions(preset: preset, systemAudio: false, microphone: false, cursor: false)
-        let request = CaptureRequest(mode: mode, target: .window, folder: folder, delay: .none,
-                                     video: options, copyPNG: false, preview: false)
+    private static func exercise(_ capture: CaptureCoordinator, mode: CaptureMode, preset: VideoPreset,
+                                 rate: FrameRate, seconds: Int, folder: URL) async throws -> CapturedMedia {
+        let options = RecordingOptions(preset: preset, frameRate: rate, systemAudio: false, microphone: false, cursor: false)
+        let request = CaptureRequest(mode: mode, target: .window, folder: folder, video: options)
         var phases: [CapturePhase] = []
         var stop: Task<Void, Never>?
         defer {
@@ -132,7 +139,7 @@ struct WindowProbe {
             phases.append(capture.phase)
             guard capture.phase == .recording else { return }
             stop = Task { @MainActor in
-                do { try await Task.sleep(for: .seconds(preset == .fullHD ? 5 : 3)) } catch { return }
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 print("Live \(capture.progress.clock), \(capture.progress.bytes) bytes")
                 capture.stop()
                 capture.stop()

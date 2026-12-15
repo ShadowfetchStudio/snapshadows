@@ -29,18 +29,18 @@ struct CapturePopover: View {
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 34, height: 34)
+                .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
             Text("SnapShadows")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button {
                 model.actions?.openSettings(.general)
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 16))
-                    .frame(width: 24, height: 26)
+                    .font(.title3)
+                    .frame(width: 28, height: 28)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
@@ -54,11 +54,12 @@ struct CapturePopover: View {
                 Button("Privacy & Permissions…") { model.actions?.openSettings(.privacy) }
                 Divider()
                 Button("Open Capture Folder") { model.actions?.openFolder() }
+                    .keyboardShortcut("o")
                 Divider()
                 Button("Quit SnapShadows") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")
             } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 16)).frame(width: 24, height: 26)
+                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 28, height: 28)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -84,23 +85,9 @@ struct CapturePopover: View {
             .padding(.bottom, 9)
 
             if !model.permissions.screenAllowed {
-                Button {
-                    model.actions?.openSettings(.privacy)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "lock.shield")
-                        Text("Set up screen access").font(.callout.weight(.medium))
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption)
-                    }
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.vertical, 9)
-                    .padding(.horizontal, 12)
-                    .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 3)
+                ScreenAccessCard(permissions: model.permissions)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
             }
             VStack(spacing: 1) {
                 ForEach(CaptureTarget.allCases, id: \.self) { target in
@@ -112,7 +99,8 @@ struct CapturePopover: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "arrow.counterclockwise")
-                                .frame(width: 27)
+                                .frame(width: 28)
+                                .accessibilityHidden(true)
                             Text("Repeat Last Region")
                             Spacer()
                             Text("\(last.pixels.description)").foregroundStyle(.secondary).font(.caption)
@@ -123,6 +111,7 @@ struct CapturePopover: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(HoverRow())
+                    .accessibilityLabel("Repeat last region, \(last.pixels.description)")
                 }
             }
             .padding(.horizontal, 8)
@@ -148,7 +137,14 @@ struct CapturePopover: View {
                 Divider()
                 LatestCapture(model: model, media: latest)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
+                    .padding(.vertical, 12)
+            }
+            let older = model.recent.filter { $0 != model.capture.latest?.url }.prefix(4)
+            if !older.isEmpty {
+                Divider()
+                RecentCaptures(model: model, urls: Array(older))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
             }
         }
     }
@@ -160,25 +156,26 @@ struct CapturePopover: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: target.symbol)
-                    .font(.system(size: 20, weight: .regular))
+                    .font(.title2)
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 28)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(model.mode.verb) \(target.name)")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.body.weight(.medium))
                     Text(target.hint)
-                        .font(.system(size: 12))
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
                 if let shortcut {
                     Text(shortcut)
-                        .font(.system(size: 13, weight: .regular, design: .rounded))
+                        .font(.callout)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel("Shortcut \(shortcut)")
                 } else {
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
@@ -231,13 +228,32 @@ private struct QuickPreferences: View {
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "timer")
+                    Image(systemName: "timer").accessibilityHidden(true)
                     Text(preferences.values.delay == .none ? "No delay" : preferences.values.delay.label)
-                    Image(systemName: "chevron.down").font(.caption2)
+                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
                 }
             }
             .fixedSize()
             .accessibilityLabel("Capture timer, \(preferences.values.delay.label)")
+            .help("Delay before capturing")
+            if model.mode == .screenshot {
+                Menu {
+                    Picker("After capture", selection: $preferences.values.afterCapture) {
+                        ForEach(AfterCapture.allCases, id: \.self) { value in
+                            Label(value.label, systemImage: value.symbol).tag(value)
+                        }
+                    }.pickerStyle(.inline).labelsHidden()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: preferences.values.afterCapture.symbol).accessibilityHidden(true)
+                        Text(preferences.values.afterCapture.shortLabel)
+                        Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
+                    }
+                }
+                .fixedSize()
+                .accessibilityLabel("After capture, \(preferences.values.afterCapture.label)")
+                .help("Save the screenshot, copy it, or both")
+            }
             Spacer(minLength: 4)
             Menu {
                 Button("Open in Finder") { model.actions?.openFolder() }
@@ -247,11 +263,11 @@ private struct QuickPreferences: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "folder")
+                    Image(systemName: "folder").accessibilityHidden(true)
                     Text(preferences.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption2)
+                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
                 }
-                .frame(maxWidth: 168, alignment: .trailing)
+                .frame(maxWidth: 132, alignment: .trailing)
             }
             .accessibilityLabel("Save folder, \(preferences.folder.lastPathComponent)")
             .help(preferences.folder.path)
@@ -277,11 +293,20 @@ private struct RecordingQuickSettings: View {
                 Spacer()
                 Picker("Video size", selection: $preferences.values.video.preset) {
                     ForEach(VideoPreset.allCases, id: \.self) { size in
-                        Text(size.label + " · 30 fps").tag(size)
+                        Text(size.label).tag(size)
                     }
                 }
                 .labelsHidden()
                 .fixedSize()
+                .help("Maximum video size")
+                Picker("Frame rate", selection: $preferences.values.video.frameRate) {
+                    ForEach(FrameRate.allCases, id: \.self) { rate in
+                        Text(rate.label).tag(rate)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("Frame rate")
             }
             HStack(spacing: 9) {
                 soundToggle("System", icon: preferences.values.video.systemAudio ? "speaker.wave.2" : "speaker.slash",
@@ -346,20 +371,29 @@ private struct LatestCapture: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Last \(media.isImage ? "screenshot" : "recording")").font(.callout.weight(.medium))
+                        Text("Last \(media.isImage ? "screenshot" : "recording")\(media.isSaved ? "" : " · not saved")")
+                            .font(.callout.weight(.medium))
                         Text("\(media.pixels.description)  ·  \(media.sizeText)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help("Open in the preview window")
             Spacer(minLength: 0)
             if media.isImage {
-                Button { model.actions?.copy(media) } label: { Image(systemName: "doc.on.doc") }
+                Button { model.actions?.copy(media) } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
                     .help("Copy image").accessibilityLabel("Copy image")
             }
-            Button { model.actions?.reveal(media) } label: { Image(systemName: "folder") }
-                .help("Show in Finder").accessibilityLabel("Show in Finder")
+            if media.isSaved {
+                Button { model.actions?.reveal(media) } label: { Image(systemName: "folder").frame(width: 24, height: 24) }
+                    .help("Show in Finder").accessibilityLabel("Show in Finder")
+            } else {
+                Button { model.actions?.save(media) } label: {
+                    Image(systemName: "square.and.arrow.down").frame(width: 24, height: 24)
+                }
+                .help("Save to the capture folder").accessibilityLabel("Save to the capture folder")
+            }
         }
         .buttonStyle(.borderless)
     }
@@ -376,12 +410,12 @@ private struct CaptureActivity: View {
                 HStack(spacing: 8) {
                     Circle().fill(.red).frame(width: 9, height: 9).accessibilityHidden(true)
                     Text(capture.progress.clock)
-                        .font(.system(size: 32, weight: .medium, design: .rounded)).monospacedDigit()
+                        .font(.largeTitle.weight(.medium)).monospacedDigit()
                         .accessibilityLabel("Recording time \(capture.progress.clock)")
                 }
                 if let pixels = capture.outputPixels, let options = capture.request?.video {
                     VStack(spacing: 4) {
-                        Text("\(pixels.description)  ·  30 fps max  ·  \(capture.progress.sizeText)")
+                        Text("\(pixels.description)  ·  \(options.frameRate.label) max  ·  \(capture.progress.sizeText)")
                         Text(options.soundLabel)
                     }
                     .font(.callout).foregroundStyle(.secondary)
@@ -412,5 +446,89 @@ private struct CaptureActivity: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 18)
+    }
+}
+
+/// Explains why screen access is needed and gives the one next step for the current state.
+private struct ScreenAccessCard: View {
+    let permissions: Permissions
+
+    var body: some View {
+        let denied = permissions.screenAccess == .denied
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text(denied ? "Screen access is off" : "Allow screen access")
+                    .font(.callout.weight(.semibold))
+            } icon: {
+                Image(systemName: "lock.shield").foregroundStyle(Color.accentColor)
+            }
+            Text(denied
+                 ? "Turn on SnapShadows in Screen & System Audio Recording, then return here. Window capture works without it."
+                 : "macOS asks once before SnapShadows can capture a region or display. Window capture uses the system picker instead.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if denied {
+                    Button("Open System Settings") { permissions.openPrivacy(microphone: false) }
+                        .accessibilityIdentifier("permission.openSettings")
+                } else {
+                    Button("Allow…") { permissions.requestScreen() }
+                        .accessibilityIdentifier("permission.request")
+                }
+                Button("Check Again") { permissions.refresh() }
+            }
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Recent files in the save folder, so earlier captures are one click away.
+private struct RecentCaptures: View {
+    let model: AppModel
+    let urls: [URL]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("Recent").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Show All") { model.actions?.openFolder() }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                    .help("Open the capture folder")
+            }
+            .padding(.horizontal, 8)
+            ForEach(urls, id: \.self) { url in
+                Button { model.actions?.openRecent(url) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: url.pathExtension.lowercased() == "mov" ? "film" : "photo")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                            .accessibilityHidden(true)
+                        Text(url.deletingPathExtension().lastPathComponent)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(HoverRow())
+                .help(url.lastPathComponent)
+                .accessibilityLabel("Open \(url.lastPathComponent)")
+                .contextMenu {
+                    Button("Open") { model.actions?.openRecent(url) }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                }
+            }
+        }
     }
 }

@@ -18,6 +18,15 @@ final class Permissions: PermissionChecking {
         self.defaults = defaults
     }
 
+    enum ScreenAccess: Equatable { case allowed, notRequested, denied }
+
+    /// "Denied" means macOS already showed its prompt and access is still off, so the next step
+    /// is System Settings. Before the first request, the system prompt itself is the next step.
+    var screenAccess: ScreenAccess {
+        if screenAllowed { return .allowed }
+        return defaults.bool(forKey: Self.requestedKey) ? .denied : .notRequested
+    }
+
     var microphoneLabel: String {
         switch microphoneStatus {
         case .authorized: "Allowed"

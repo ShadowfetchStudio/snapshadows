@@ -7,8 +7,50 @@ final class Preferences {
         var folder: URL?
         var delay: CaptureDelay = .none
         var video = RecordingOptions()
-        var copyPNG = false
-        var showPreview = true
+        var afterCapture: AfterCapture = .save
+        var preview: PreviewStyle = .floating
+        var format: ImageFormat = .png
+        var filenamePattern = FileNaming.standardPattern
+
+        init() {}
+
+        private enum CodingKeys: String, CodingKey {
+            case folder, delay, video, afterCapture, preview, format, filenamePattern
+            // Written by 0.1.x. Read once so an upgrade keeps the user's choices.
+            case copyPNG, showPreview
+        }
+
+        /// Every key is optional so that adding a setting never resets the others.
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            folder = try? values.decodeIfPresent(URL.self, forKey: .folder)
+            delay = (try? values.decodeIfPresent(CaptureDelay.self, forKey: .delay)) ?? .none
+            video = (try? values.decodeIfPresent(RecordingOptions.self, forKey: .video)) ?? RecordingOptions()
+            if let after = try? values.decodeIfPresent(AfterCapture.self, forKey: .afterCapture) {
+                afterCapture = after
+            } else if (try? values.decodeIfPresent(Bool.self, forKey: .copyPNG)) == true {
+                afterCapture = .saveAndCopy
+            }
+            if let style = try? values.decodeIfPresent(PreviewStyle.self, forKey: .preview) {
+                preview = style
+            } else if (try? values.decodeIfPresent(Bool.self, forKey: .showPreview)) == false {
+                preview = .none
+            }
+            format = (try? values.decodeIfPresent(ImageFormat.self, forKey: .format)) ?? .png
+            filenamePattern = (try? values.decodeIfPresent(String.self, forKey: .filenamePattern))
+                ?? FileNaming.standardPattern
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encodeIfPresent(folder, forKey: .folder)
+            try values.encode(delay, forKey: .delay)
+            try values.encode(video, forKey: .video)
+            try values.encode(afterCapture, forKey: .afterCapture)
+            try values.encode(preview, forKey: .preview)
+            try values.encode(format, forKey: .format)
+            try values.encode(filenamePattern, forKey: .filenamePattern)
+        }
     }
 
     private let defaults: any PreferenceStore
@@ -30,7 +72,8 @@ final class Preferences {
 
     func request(_ mode: CaptureMode, _ target: CaptureTarget, repeating region: DisplayRegion? = nil) -> CaptureRequest {
         CaptureRequest(mode: mode, target: target, folder: folder, delay: values.delay, video: values.video,
-                       copyPNG: values.copyPNG, preview: values.showPreview, previousRegion: region)
+                       afterCapture: values.afterCapture, preview: values.preview, format: values.format,
+                       naming: FileNaming(values.filenamePattern), previousRegion: region)
     }
 
     func chooseFolder() {

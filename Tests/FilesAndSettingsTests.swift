@@ -1,0 +1,216 @@
+import AppKit
+import ImageIO
+import XCTest
+@testable import SnapShadows
+
+private func solidImage(width: Int = 64, height: Int = 48) throws -> CGImage {
+    let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(red: 0.1, green: 0.5, blue: 0.9, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return try XCTUnwrap(context.makeImage())
+}
+
+final class FilesAndSettingsTests: XCTestCase {
+    /// Guard for this cycle's new settings: the synthesized decoder fails on 0.1 data that lacks
+    /// the new keys, which would silently reset every preference, including the save folder.
+    @MainActor
+    func testSettingsFromVersion01SurviveTheUpgrade() throws {
+        let memory = MemoryPreferences()
+        let legacy = #"{"folder":"file:///Users/test/Shots/","delay":5,"video":{"preset":720,"systemAudio":true,"microphone":false,"cursor":false},"copyPNG":true,"showPreview":false}"#
+        memory.set(Data(legacy.utf8), forKey: "capturePreferences.v1")
+        let values = Preferences(defaults: memory).values
+        XCTAssertEqual(values.folder, URL(string: "file:///Users/test/Shots/"))
+        XCTAssertEqual(values.delay, .five)
+        XCTAssertEqual(values.video.preset, .hd)
+        XCTAssertTrue(values.video.systemAudio)
+        XCTAssertFalse(values.video.cursor)
+        XCTAssertEqual(values.video.frameRate, .thirty)
+        XCTAssertFalse(values.video.showClicks)
+        XCTAssertEqual(values.afterCapture, .saveAndCopy)
+        XCTAssertEqual(values.preview, .none)
+        XCTAssertEqual(values.format, .png)
+        XCTAssertEqual(values.filenamePattern, FileNaming.standardPattern)
+
+        // An unknown value from a newer version resets only that one setting.
+        let future = #"{"delay":3,"format":"webp","afterCapture":"copyOnly","video":{"preset":0,"frameRate":60,"showClicks":true}}"#
+        memory.set(Data(future.utf8), forKey: "capturePreferences.v1")
+        let newer = Preferences(defaults: memory).values
+        XCTAssertEqual(newer.delay, .three)
+        XCTAssertEqual(newer.format, .png)
+        XCTAssertEqual(newer.afterCapture, .copyOnly)
+        XCTAssertEqual(newer.video.preset, .native)
+        XCTAssertEqual(newer.video.frameRate, .sixty)
+        XCTAssertTrue(newer.video.showClicks)
+
+        let prefs = Preferences(defaults: memory)
+        prefs.values.filenamePattern = "{date} {type}"
+        prefs.values.format = .jpeg
+        XCTAssertEqual(Preferences(defaults: memory).values, prefs.values)
+    }
+
+    func testFileNamesFollowThePatternAndStaySafe() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 4, minute: 7, second: 9)))
+        XCTAssertEqual(FileNaming().baseName(mode: .screenshot, target: .region, date: date),
+                       "Screenshot 2026-12-05 at 04.07.09")
+        XCTAssertEqual(FileNaming("{type} {target}").baseName(mode: .recording, target: .window, date: date),
+                       "Recording Window")
+        XCTAssertEqual(FileNaming("{target}/{type}:x").baseName(mode: .screenshot, target: .display, date: date),
+                       "Display-Screenshot-x")
+        XCTAssertEqual(FileNaming("..hidden {date}").baseName(mode: .screenshot, target: nil, date: date),
+                       "hidden 2026-12-05")
+        let fallback = "Screenshot 2026-12-05 at 04.07.09"
+        XCTAssertEqual(FileNaming("   ").baseName(mode: .screenshot, target: nil, date: date), fallback)
+        XCTAssertEqual(FileNaming("SnapShadows-{date}").baseName(mode: .screenshot, target: nil, date: date), fallback)
+        XCTAssertLessThanOrEqual(FileNaming(String(repeating: "a", count: 500))
+            .baseName(mode: .screenshot, target: nil, date: date).count, 200)
+    }
+
+    @MainActor
+    func testEveryWritableFormatSavesAtExactSizeAndIsTagged() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try solidImage(width: 73, height: 41)
+        for format in ImageFormat.allCases where MediaStore.canWrite(format) {
+            let saved = try await MediaStore().saveImage(image, in: folder, format: format,
+                                                         naming: FileNaming("{type} \(format.rawValue)"), target: .region)
+            XCTAssertEqual(saved.url.lastPathComponent, "Screenshot \(format.rawValue).\(format.fileExtension)")
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(saved.url as CFURL, nil))
+            XCTAssertEqual(CGImageSourceGetType(source) as String?, format.typeIdentifier)
+            let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            XCTAssertEqual(PixelSize(width: decoded.width, height: decoded.height), PixelSize(width: 73, height: 41))
+            XCTAssertTrue(CaptureTag.isMarked(saved.url))
+            XCTAssertTrue(saved.isSaved)
+        }
+        XCTAssertTrue(MediaStore.canWrite(.png))
+        XCTAssertTrue(MediaStore.canWrite(.jpeg))
+    }
+
+    @MainActor
+    func testJPEGIsCopiedInItsOwnFormatAndAsPNG() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let saved = try await MediaStore().saveImage(try solidImage(), in: folder, format: .jpeg,
+                                                     naming: FileNaming(), target: nil)
+        let pasteboard = NSPasteboard(name: .init("SnapShadows.tests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        try await ImageFile.copy(saved.url, to: pasteboard)
+        XCTAssertNotNil(pasteboard.data(forType: .init("public.jpeg")))
+        let png = try XCTUnwrap(pasteboard.data(forType: .png))
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual(decoded.pixelsWide, 64)
+    }
+
+    func testRecentCapturesListTaggedAndLegacyFilesNewestFirst() throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let manager = FileManager.default
+        func file(_ name: String, age: TimeInterval, tag: Bool) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try Data("x".utf8).write(to: url)
+            try manager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+            if tag { CaptureTag.mark(url) }
+            return url
+        }
+        let tagged = try file("My shot.jpg", age: 10, tag: true)
+        let legacy = try file("Recording 2026-12-15 at 02.12.18 (2).mov", age: 60, tag: false)
+        _ = try file("notes.png", age: 5, tag: false)
+        _ = try file("SnapShadows-\(UUID().uuidString).partial.png", age: 1, tag: true)
+        _ = try file("Screenshot 2026-12-15 at 02.12.18.txt", age: 2, tag: false)
+        XCTAssertEqual(MediaStore.recentCaptures(in: folder).map(\.lastPathComponent),
+                       [tagged.lastPathComponent, legacy.lastPathComponent])
+        XCTAssertEqual(MediaStore.recentCaptures(in: folder, limit: 1).map(\.lastPathComponent), [tagged.lastPathComponent])
+        XCTAssertEqual(MediaStore.recentCaptures(in: folder.appendingPathComponent("missing")), [])
+        XCTAssertTrue(MediaStore.isLegacyName("Screenshot 2026-12-15 at 02.12.18.png"))
+        XCTAssertFalse(MediaStore.isLegacyName("Screenshot 2026-12-15.png"))
+        XCTAssertTrue(StagedFile.isStagedName("SnapShadows-\(UUID().uuidString).partial.heic"))
+    }
+
+    @MainActor
+    func testClipboardOnlyScreenshotStaysOutOfTheFolderUntilSaved() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let copyOnly = CaptureRequest(mode: .screenshot, target: .region, folder: folder, afterCapture: .copyOnly)
+        XCTAssertEqual(copyOnly.destination, MediaStore.clipboardFolder)
+        XCTAssertTrue(copyOnly.copiesImage)
+        let recording = CaptureRequest(mode: .recording, target: .region, folder: folder, afterCapture: .copyOnly)
+        XCTAssertEqual(recording.destination, folder)
+        XCTAssertFalse(recording.copiesImage)
+        XCTAssertFalse(CaptureRequest(mode: .screenshot, target: .region, folder: folder).copiesImage)
+
+        let store = MediaStore()
+        let temporary = try await store.saveImage(try solidImage(), in: copyOnly.destination, format: .png,
+                                                  naming: FileNaming("Clip \(UUID().uuidString)"), target: .region)
+        XCTAssertFalse(temporary.isSaved)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+        let saved = try await store.adopt(temporary, into: folder)
+        XCTAssertTrue(saved.isSaved)
+        XCTAssertEqual(saved.url.deletingLastPathComponent().standardizedFileURL, folder.standardizedFileURL)
+        XCTAssertEqual(saved.name, temporary.name)
+        XCTAssertEqual(saved.pixels, temporary.pixels)
+        XCTAssertTrue(CaptureTag.isMarked(saved.url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.url.path))
+        do {
+            _ = try await store.adopt(saved, into: folder.appendingPathComponent("absent"))
+            XCTFail("Saving into a missing folder must fail")
+        } catch { XCTAssertEqual(error as? CaptureIssue, .notWritable) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: saved.url.path))
+    }
+}
+
+final class RecordingPolicyTests: XCTestCase {
+    func testNativeResolutionKeepsSourcePixelsUpToTheEncoderLimit() throws {
+        XCTAssertEqual(try PixelSize(width: 2880, height: 1800).fitted(to: .native), PixelSize(width: 2880, height: 1800))
+        XCTAssertEqual(try PixelSize(width: 5120, height: 2880).fitted(to: .native), PixelSize(width: 4096, height: 2304))
+        XCTAssertEqual(try PixelSize(width: 1920, height: 1080).fitted(to: .native), PixelSize(width: 1920, height: 1080))
+        XCTAssertEqual(FrameRate.thirty.queueDepth, 5)
+        XCTAssertEqual(FrameRate.sixty.queueDepth, 8)
+        XCTAssertLessThanOrEqual(FrameRate.sixty.queueDepth, 8)
+    }
+
+    /// KNOWN_ISSUES fix: a fixed 30 s finalization watchdog could fail a long recording that
+    /// was still writing its index, leaving a partial file that would have finished.
+    func testFinalizationAllowanceGrowsWithTheRecording() {
+        XCTAssertEqual(DirectRecorder.finalizeTimeout(bytes: 0), 30)
+        XCTAssertEqual(DirectRecorder.finalizeTimeout(bytes: -5), 30)
+        XCTAssertEqual(DirectRecorder.finalizeTimeout(bytes: 1 << 30), 40)
+        XCTAssertEqual(DirectRecorder.finalizeTimeout(bytes: 8 << 30), 110)
+        XCTAssertEqual(DirectRecorder.finalizeTimeout(bytes: Int64.max), 300)
+    }
+
+    /// Fix: in 0.1, Quit during shutdown or log out showed a modal question while recording,
+    /// which blocks the log out until someone answers it.
+    func testQuitStopsAndSavesWithoutAskingDuringShutdown() {
+        XCTAssertEqual(TerminationPlan.decide(.idle, quitPending: false, poweringOff: true), .quitNow)
+        XCTAssertEqual(TerminationPlan.decide(.recording, quitPending: false, poweringOff: false), .askThenStop)
+        XCTAssertEqual(TerminationPlan.decide(.recording, quitPending: false, poweringOff: true), .stopAndWait)
+        XCTAssertEqual(TerminationPlan.decide(.starting, quitPending: false, poweringOff: true), .stopAndWait)
+        XCTAssertEqual(TerminationPlan.decide(.selecting, quitPending: false, poweringOff: false), .cancelAndWait)
+        XCTAssertEqual(TerminationPlan.decide(.countdown(2), quitPending: false, poweringOff: true), .cancelAndWait)
+        XCTAssertEqual(TerminationPlan.decide(.finalizing, quitPending: false, poweringOff: false), .stopAndWait)
+        XCTAssertEqual(TerminationPlan.decide(.recording, quitPending: true, poweringOff: false), .keepWaiting)
+    }
+
+    @MainActor
+    func testStatusItemSymbolsExistAndReflectTheState() {
+        let phases: [CapturePhase] = [.idle, .preparing, .selecting, .countdown(3), .saving, .starting, .recording, .finalizing]
+        for phase in phases {
+            let symbol = StatusController.symbol(for: phase)
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol.name, accessibilityDescription: nil), symbol.name)
+            XCTAssertFalse(symbol.description.isEmpty)
+        }
+        XCTAssertNotEqual(StatusController.symbol(for: .recording).name, StatusController.symbol(for: .idle).name)
+    }
+
+    @MainActor
+    func testDuplicateShortcutNamesTheOtherAction() {
+        let shortcuts = Shortcuts(defaults: MemoryPreferences())
+        XCTAssertNil(shortcuts.duplicate(of: .captureRegion))
+        shortcuts.change(.recordDisplay, to: shortcuts.shortcut(.captureRegion))
+        XCTAssertEqual(shortcuts.duplicate(of: .captureRegion), .recordDisplay)
+        XCTAssertEqual(shortcuts.duplicate(of: .recordDisplay), .captureRegion)
+    }
+}

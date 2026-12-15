@@ -17,25 +17,27 @@ struct StagedFile: Sendable {
     let url: URL
     let baseName: String
 
-    init(folder: URL, mode: CaptureMode, now: Date = Date()) {
-        let stamp = DateFormatter()
-        stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.calendar = Calendar(identifier: .gregorian)
-        stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let kind = mode == .screenshot ? "Screenshot" : "Recording"
-        let suffix = mode == .screenshot ? "png" : "mov"
-        baseName = "\(kind) \(stamp.string(from: now))"
-        url = folder.appendingPathComponent("\(Self.prefix)\(UUID().uuidString).partial.\(suffix)")
+    init(folder: URL, mode: CaptureMode, format: ImageFormat = .png, naming: FileNaming = FileNaming(),
+         target: CaptureTarget? = nil, now: Date = Date()) {
+        let suffix = mode == .screenshot ? format.fileExtension : "mov"
+        self.init(folder: folder, baseName: naming.baseName(mode: mode, target: target, date: now),
+                  fileExtension: suffix)
+    }
+
+    init(folder: URL, baseName: String, fileExtension: String) {
+        self.baseName = baseName
+        url = folder.appendingPathComponent("\(Self.prefix)\(UUID().uuidString).partial.\(fileExtension)")
     }
 
     static let prefix = "SnapShadows-"
+    static let stagedExtensions: Set<String> = ["png", "jpg", "heic", "mov"]
 
     /// Matches only names this type creates: the prefix, a UUID and a partial suffix.
     static func isStagedName(_ name: String) -> Bool {
         guard name.hasPrefix(prefix) else { return false }
         let parts = name.dropFirst(prefix.count).split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 3 && UUID(uuidString: String(parts[0])) != nil
-            && parts[1] == "partial" && ["png", "mov"].contains(parts[2])
+            && parts[1] == "partial" && stagedExtensions.contains(String(parts[2]))
     }
 
     func destination(index: Int) -> URL {
@@ -54,8 +56,30 @@ struct StagedFile: Sendable {
 protocol MediaStoring: Sendable {
     func validate(_ folder: URL, recording: Bool) async throws
     func checkRecordingSpace(_ folder: URL) async throws
-    func savePNG(_ image: CGImage, in folder: URL) async throws -> CapturedMedia
+    func saveImage(_ image: CGImage, in folder: URL, format: ImageFormat, naming: FileNaming,
+                   target: CaptureTarget?) async throws -> CapturedMedia
     func finish(_ file: StagedFile, movie: MovieInfo) async throws -> CapturedMedia
+}
+
+/// Published captures carry an extended attribute so Recent Captures can find them
+/// in any folder, whatever their file name pattern. Nothing else reads or depends on it.
+enum CaptureTag {
+    static let name = "studio.shadowfetch.snapshadows.capture"
+
+    static func mark(_ url: URL) {
+        let value: [UInt8] = [0x31]
+        _ = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return Int32(-1) }
+            return setxattr(path, name, value, value.count, 0, 0)
+        }
+    }
+
+    static func isMarked(_ url: URL) -> Bool {
+        url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return getxattr(path, name, nil, 0, 0, 0) >= 0
+        }
+    }
 }
 
 /// All encoding and file operations are serialized away from the main actor.
@@ -68,6 +92,11 @@ actor MediaStore: MediaStoring {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
         return (pictures ?? home).appendingPathComponent("SnapShadows", isDirectory: true)
+    }
+
+    /// Clipboard-only screenshots. macOS clears the temporary folder on its own schedule.
+    nonisolated static var clipboardFolder: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("SnapShadows Clipboard", isDirectory: true)
     }
 
     init(policy: DiskPolicy = DiskPolicy(), capacity: @escaping Capacity = MediaStore.availableBytes) {
@@ -92,6 +121,34 @@ actor MediaStore: MediaStoring {
         return staged.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
+    /// The newest finished captures in a folder, newest first. A file qualifies when it carries
+    /// the capture tag, or when it uses the 0.1 naming scheme (saved before tags existed).
+    nonisolated static func recentCaptures(in folder: URL, limit: Int = 6) -> [URL] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .creationDateKey]
+        guard limit > 0, let items = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+        ) else { return [] }
+        let media = ImageFormat.readableExtensions.union(["mov"])
+        let candidates = items.compactMap { url -> (URL, Date)? in
+            let name = url.lastPathComponent
+            guard media.contains(url.pathExtension.lowercased()), !StagedFile.isStagedName(name),
+                  let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true else { return nil }
+            return (url, values.creationDate ?? .distantPast)
+        }.sorted { $0.1 > $1.1 }
+        var found: [URL] = []
+        // Bound the attribute reads in very large folders such as the Desktop.
+        for (url, _) in candidates.prefix(400) where found.count < limit {
+            if CaptureTag.isMarked(url) || isLegacyName(url.lastPathComponent) { found.append(url) }
+        }
+        return found
+    }
+
+    nonisolated static func isLegacyName(_ name: String) -> Bool {
+        name.range(of: #"^(Screenshot|Recording) \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}( \(\d+\))?\.(png|mov)$"#,
+                   options: .regularExpression) != nil
+    }
+
     nonisolated static func availableBytes(at url: URL) throws -> Int64? {
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
         return values.volumeAvailableCapacity.map { Int64($0) } ?? values.volumeAvailableCapacityForImportantUsage
@@ -100,7 +157,8 @@ actor MediaStore: MediaStoring {
     func validate(_ folder: URL, recording: Bool) throws {
         guard folder.isFileURL else { throw CaptureIssue.notWritable }
         let manager = FileManager.default
-        if folder.standardizedFileURL == Self.defaultFolder.standardizedFileURL {
+        let standard = folder.standardizedFileURL
+        if standard == Self.defaultFolder.standardizedFileURL || standard == Self.clipboardFolder.standardizedFileURL {
             do { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
             catch { throw CaptureIssue.notWritable }
         }
@@ -116,13 +174,21 @@ actor MediaStore: MediaStoring {
         try policy.check(capacity(folder), starting: false)
     }
 
-    func savePNG(_ image: CGImage, in folder: URL) throws -> CapturedMedia {
+    nonisolated static func canWrite(_ format: ImageFormat) -> Bool {
+        let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
+        return types.contains(format.typeIdentifier)
+    }
+
+    func saveImage(_ image: CGImage, in folder: URL, format: ImageFormat = .png, naming: FileNaming = FileNaming(),
+                   target: CaptureTarget? = nil) throws -> CapturedMedia {
         try validate(folder, recording: false)
-        let staged = StagedFile(folder: folder, mode: .screenshot)
+        guard Self.canWrite(format) else { throw CaptureIssue.unsupportedFormat }
+        let staged = StagedFile(folder: folder, mode: .screenshot, format: format, naming: naming, target: target)
         do {
-            guard let output = CGImageDestinationCreateWithURL(staged.url as CFURL, UTType.png.identifier as CFString, 1, nil)
+            guard let output = CGImageDestinationCreateWithURL(staged.url as CFURL, format.typeIdentifier as CFString, 1, nil)
             else { throw CaptureIssue.pngEncoding }
-            CGImageDestinationAddImage(output, image, nil)
+            let properties: [CFString: Any] = format == .png ? [:] : [kCGImageDestinationLossyCompressionQuality: 0.9]
+            CGImageDestinationAddImage(output, image, properties as CFDictionary)
             guard CGImageDestinationFinalize(output),
                   let source = CGImageSourceCreateWithURL(staged.url as CFURL, nil),
                   CGImageSourceGetStatus(source) == .statusComplete,
@@ -133,6 +199,28 @@ actor MediaStore: MediaStoring {
             let pixels = PixelSize(width: image.width, height: image.height)
             return try publish(staged, pixels: pixels, movie: nil)
         } catch {
+            throw staged.preserving(error)
+        }
+    }
+
+    /// Kept for the live probe and tests written against 0.1.
+    func savePNG(_ image: CGImage, in folder: URL) throws -> CapturedMedia {
+        try saveImage(image, in: folder, format: .png, naming: FileNaming(), target: nil)
+    }
+
+    /// Saves a clipboard-only screenshot into the capture folder under its original name.
+    /// The temporary copy is removed only after the saved file is in place.
+    func adopt(_ media: CapturedMedia, into folder: URL) throws -> CapturedMedia {
+        try validate(folder, recording: false)
+        let staged = StagedFile(folder: folder, baseName: media.url.deletingPathExtension().lastPathComponent,
+                                fileExtension: media.url.pathExtension)
+        do {
+            try FileManager.default.copyItem(at: media.url, to: staged.url)
+            let saved = try publish(staged, pixels: media.pixels, movie: media.movie)
+            if !media.isSaved { try? FileManager.default.removeItem(at: media.url) }
+            return saved
+        } catch {
+            // Never delete a staged file. The original stays where it was either way.
             throw staged.preserving(error)
         }
     }
@@ -152,6 +240,7 @@ actor MediaStore: MediaStoring {
             for index in 1...10_000 {
                 let destination = file.destination(index: index)
                 if renamex_np(file.url.path, destination.path, UInt32(RENAME_EXCL)) == 0 {
+                    CaptureTag.mark(destination)
                     return CapturedMedia(url: destination, pixels: pixels, byteCount: bytes, movie: movie)
                 }
                 let code = errno

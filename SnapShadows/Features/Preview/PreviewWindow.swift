@@ -4,33 +4,91 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum ImageFile {
-    static func load(_ url: URL) async throws -> CGImage {
+    static func isReadable(_ type: String?) -> Bool {
+        guard let type else { return false }
+        return ImageFormat.allCases.contains { $0.typeIdentifier == type }
+    }
+
+    static func load(_ url: URL, maxPixels: Int? = nil) async throws -> CGImage {
         try await Task.detached(priority: .userInitiated) {
-            let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  CGImageSourceGetType(source) as String? == UTType.png.identifier,
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, options) else {
+                  isReadable(CGImageSourceGetType(source) as String?) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
+            let image: CGImage?
+            if let maxPixels {
+                // Thumbnails decode a downsampled copy instead of the full Retina image.
+                let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                               kCGImageSourceCreateThumbnailWithTransform: true,
+                               kCGImageSourceThumbnailMaxPixelSize: maxPixels] as CFDictionary
+                image = CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+            } else {
+                let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+                image = CGImageSourceCreateImageAtIndex(source, 0, options)
+            }
+            guard let image else { throw CocoaError(.fileReadCorruptFile) }
             return image
         }.value
     }
 
+    /// PNG files go to the clipboard unchanged. JPEG and HEIC are offered in their own
+    /// format and as PNG, because many apps only accept PNG or TIFF when pasting.
     @MainActor
     static func copy(_ url: URL, to pasteboard: NSPasteboard = .general) async throws {
-        let data = try await Task.detached(priority: .userInitiated) {
+        let payload = try await Task.detached(priority: .userInitiated) { () -> [(String, Data)] in
             let data = try Data(contentsOf: url)
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  CGImageSourceGetType(source) as String? == UTType.png.identifier,
+                  let type = CGImageSourceGetType(source) as String?, isReadable(type),
                   CGImageSourceGetStatus(source) == .statusComplete else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            return data
+            if type == UTType.png.identifier { return [(type, data)] }
+            guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let png = NSMutableData()
+            guard let output = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
+            else { throw CocoaError(.fileWriteUnknown) }
+            CGImageDestinationAddImage(output, image, nil)
+            guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
+            return [(type, data), (UTType.png.identifier, png as Data)]
         }.value
         let item = NSPasteboardItem()
-        guard item.setData(data, forType: .png) else { throw CocoaError(.fileWriteUnknown) }
+        for (type, data) in payload {
+            guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else { throw CocoaError(.fileWriteUnknown) }
+        }
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
+    }
+}
+
+enum MediaInfo {
+    /// Reads size and duration for a file chosen from Recent Captures.
+    static func load(_ url: URL) async throws -> CapturedMedia {
+        let bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        if url.pathExtension.lowercased() == "mov" {
+            let asset = AVURLAsset(url: url)
+            let duration = try await asset.load(.duration).seconds
+            guard let video = try await asset.loadTracks(withMediaType: .video).first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let pixels = try PixelSize(points: try await video.load(.naturalSize), scale: 1)
+            let fps = try await video.load(.nominalFrameRate)
+            let audio = try await asset.loadTracks(withMediaType: .audio).count
+            let info = MovieInfo(pixels: pixels, duration: duration.isFinite ? duration : 0,
+                                 audioTracks: audio, nominalFPS: fps)
+            return CapturedMedia(url: url, pixels: pixels, byteCount: bytes, movie: info)
+        }
+        let pixels = try await Task.detached(priority: .userInitiated) { () -> PixelSize in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Int else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return PixelSize(width: width, height: height)
+        }.value
+        return CapturedMedia(url: url, pixels: pixels, byteCount: bytes, movie: nil)
     }
 }
 
@@ -38,9 +96,20 @@ enum ImageFile {
 final class PreviewWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var player: AVPlayer?
+    private var shown: URL?
+
+    func replace(_ old: URL, with media: CapturedMedia, model: AppModel) {
+        guard shown == old, window != nil else { return }
+        open(media, model: model)
+    }
+
+    func closeIfShowing(_ url: URL) {
+        if shown == url { close() }
+    }
 
     func open(_ media: CapturedMedia, model: AppModel, copied: Bool = false) {
         close()
+        shown = media.url
         let player = media.isImage ? nil : AVPlayer(url: media.url)
         self.player = player
         let preview = MediaPreview(model: model, media: media, player: player, copied: copied)
@@ -53,6 +122,7 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         window.contentViewController = NSHostingController(rootView: preview)
         window.contentMinSize = CGSize(width: 578, height: 340)
+        window.subtitle = media.isSaved ? media.url.deletingLastPathComponent().lastPathComponent : "Not saved"
         window.setContentSize(NSSize(width: 840, height: 584))
         window.center()
         window.setFrameAutosaveName("SnapShadows.Preview")
@@ -65,6 +135,7 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         player?.pause()
         window?.close()
         window = nil
+        shown = nil
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -72,6 +143,7 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         player?.replaceCurrentItem(with: nil)
         player = nil
         window = nil
+        shown = nil
     }
 }
 
@@ -84,6 +156,7 @@ struct MediaPreview: View {
     @State private var image: CGImage?
     @State private var failed = false
     @State private var actualSize = false
+    @State private var confirmTrash = false
     @Environment(\.displayScale) private var scale
 
     var body: some View {
@@ -123,21 +196,42 @@ struct MediaPreview: View {
                 }
                 Spacer()
                 if media.isImage {
-                    Button(actualSize ? "Fit" : "100%") { actualSize.toggle() }
-                        .help(actualSize ? "Fit to window" : "Show at actual pixel size")
+                    Button(actualSize ? "Fit" : "Actual Size") { actualSize.toggle() }
+                        .help(actualSize ? "Fit to window (⌘1)" : "Show at actual pixel size (⌘1)")
                         .keyboardShortcut("1")
                     Button {
                         model.actions?.copy(media)
                     } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    .help("Copy the image (⌘C)")
                     .keyboardShortcut("c")
                 }
-                Button {
-                    model.actions?.reveal(media)
-                } label: { Label("Show in Finder", systemImage: "folder") }
-                .keyboardShortcut("r")
+                if media.isSaved {
+                    Button {
+                        model.actions?.reveal(media)
+                    } label: { Label("Show in Finder", systemImage: "folder") }
+                    .help("Show in Finder (⌘R)")
+                    .keyboardShortcut("r")
+                } else {
+                    Button {
+                        model.actions?.save(media)
+                    } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                    .help("Save to \(model.preferences.folder.lastPathComponent) (⌘S)")
+                    .keyboardShortcut("s")
+                }
                 ShareLink(item: media.url) { Label("Share", systemImage: "square.and.arrow.up") }
                     .labelStyle(.iconOnly)
-                    .help("Share the saved file")
+                    .help("Share the file")
+                Button(role: .destructive) { confirmTrash = true } label: {
+                    Label("Move to Trash", systemImage: "trash")
+                }
+                .labelStyle(.iconOnly)
+                .help("Move to Trash (⌘⌫)")
+                .keyboardShortcut(.delete, modifiers: .command)
+            }
+            .confirmationDialog("Move “\(media.name)” to the Trash?", isPresented: $confirmTrash) {
+                Button("Move to Trash", role: .destructive) { model.actions?.trash(media) }
+            } message: {
+                Text("You can put it back from the Trash in Finder.")
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
@@ -159,6 +253,7 @@ struct MediaPreview: View {
         if let movie = media.movie {
             return RecordingStatus.timestamp(movie.duration) + (movie.audioTracks > 0 ? "  ·  Audio included" : "  ·  No audio")
         }
+        if !media.isSaved { return copied ? "On the clipboard. Not saved yet." : "Not saved yet." }
         return copied ? "Saved and copied to the clipboard" : "Saved in \(media.url.deletingLastPathComponent().lastPathComponent)"
     }
 }

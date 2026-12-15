@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    static let size = CGSize(width: 560, height: 480)
     let model: AppModel
 
     var body: some View {
@@ -13,7 +14,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 548, height: 418)
+        .frame(width: SettingsView.size.width, height: SettingsView.size.height)
     }
 }
 
@@ -28,7 +29,7 @@ private struct GeneralSettings: View {
                     Image(systemName: "folder.fill")
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Color.accentColor)
-                        .font(.system(size: 30))
+                        .font(.largeTitle)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(preferences.folder.lastPathComponent).fontWeight(.medium).lineLimit(1)
@@ -55,25 +56,62 @@ private struct GeneralSettings: View {
                 .padding(.vertical, 4)
             }
 
-            Section("Capture") {
+            Section {
+                Picker("After a screenshot", selection: $preferences.values.afterCapture) {
+                    ForEach(AfterCapture.allCases, id: \.self) { value in
+                        Text(value.label).tag(value)
+                    }
+                }
+                Picker("Show preview", selection: $preferences.values.preview) {
+                    ForEach(PreviewStyle.allCases, id: \.self) { style in
+                        Text(style.label).tag(style)
+                    }
+                }
                 Picker("Timer", selection: $preferences.values.delay) {
                     ForEach(CaptureDelay.allCases, id: \.self) { delay in
                         Text(delay.label).tag(delay)
                     }
                 }
-                Toggle("Copy screenshots to the clipboard", isOn: $preferences.values.copyPNG)
-                Toggle("Open a preview after saving", isOn: $preferences.values.showPreview)
+            } header: {
+                Text("Capture")
+            } footer: {
+                Text(preferences.values.afterCapture == .copyOnly
+                     ? "Clipboard-only screenshots aren’t saved. Use Save in the preview to keep one. Recordings are always saved."
+                     : "Recordings are always saved to the folder above.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
-                Label {
-                    Text("Screenshots use the full pixel resolution of the selected area. Changing the recording size won’t affect them.")
+                Picker("Screenshot format", selection: $preferences.values.format) {
+                    ForEach(ImageFormat.allCases.filter(MediaStore.canWrite), id: \.self) { format in
+                        Text("\(format.name)  ·  \(format.detail)").tag(format)
+                    }
+                }
+                TextField("File name", text: $preferences.values.filenamePattern, prompt: Text(FileNaming.standardPattern))
+                    .accessibilityHint("Use the tokens listed below")
+                LabeledContent("Example") {
+                    Text(example).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+            } header: {
+                Text("Files")
+            } footer: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(FileNaming.tokens.map { "\($0.token) \($0.meaning)" }.joined(separator: " · "))
                         .fixedSize(horizontal: false, vertical: true)
-                } icon: { Image(systemName: "info.circle") }
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Reset") { preferences.values.filenamePattern = FileNaming.standardPattern }
+                        .controlSize(.small)
+                        .disabled(preferences.values.filenamePattern == FileNaming.standardPattern)
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var example: String {
+        FileNaming(preferences.values.filenamePattern).baseName(mode: .screenshot, target: .region, date: Date())
+            + "." + preferences.values.format.fileExtension
     }
 }
 
@@ -83,27 +121,37 @@ private struct RecordingSettings: View {
     var body: some View {
         Form {
             Section("Video") {
-                Picker("Maximum size", selection: $preferences.values.video.preset) {
+                Picker("Resolution", selection: $preferences.values.video.preset) {
                     ForEach(VideoPreset.allCases, id: \.self) { preset in
-                        Text("\(preset.label)  ·  \(preset.bounds.description)").tag(preset)
+                        Text("\(preset.label)  ·  \(preset.detail)").tag(preset)
                     }
                 }
-                LabeledContent("Format", value: "H.264  ·  MOV  ·  Up to 30 fps")
-                Toggle("Show the pointer", isOn: $preferences.values.video.cursor)
+                Picker("Frame rate", selection: $preferences.values.video.frameRate) {
+                    ForEach(FrameRate.allCases, id: \.self) { rate in
+                        Text(rate.label).tag(rate)
+                    }
+                }
+                LabeledContent("Format", value: "H.264  ·  QuickTime movie")
             }
-            Section("Audio") {
-                Toggle("System audio", isOn: $preferences.values.video.systemAudio)
-                Toggle("Default microphone", isOn: $preferences.values.video.microphone)
+            Section("Pointer") {
+                Toggle("Show the pointer", isOn: $preferences.values.video.cursor)
+                Toggle("Highlight clicks", isOn: $preferences.values.video.showClicks)
+                    .disabled(!preferences.values.video.cursor)
             }
             Section {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label("Recording is in preview", systemImage: "video").fontWeight(.medium)
-                    Text("The selected area fits inside the maximum size without stretching. Audio is off by default. Make a short recording to check your inputs before an important session.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.callout)
-                .padding(.vertical, 2)
+                Toggle("System audio", isOn: $preferences.values.video.systemAudio)
+                Toggle("Default microphone", isOn: $preferences.values.video.microphone)
+            } header: {
+                Text("Audio")
+            } footer: {
+                Text("Both are off by default. SnapShadows never records its own sounds. Make a short test recording before an important session.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Text("The selected area fits inside the chosen resolution without stretching and is never enlarged. Native keeps the source size up to 4096 × 2304. 60 fps doubles the work for the encoder and the file size for busy content.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -121,10 +169,11 @@ private struct ShortcutSettings: View {
                             .toggleStyle(.checkbox)
                         Spacer()
                         if shortcuts.conflicts.contains(action) {
-                            Image(systemName: "exclamationmark.triangle.fill")
+                            Label(conflictText(action), systemImage: "exclamationmark.triangle.fill")
+                                .labelStyle(.iconOnly)
                                 .foregroundStyle(.orange)
-                                .accessibilityLabel("Shortcut unavailable")
-                                .help("This combination is already assigned or reserved.")
+                                .help(conflictText(action))
+                                .accessibilityLabel(conflictText(action))
                         }
                         Picker("\(action.name) modifiers", selection: binding(action, \.modifiers)) {
                             ForEach(Shortcut.Modifiers.allCases, id: \.self) { item in
@@ -157,6 +206,11 @@ private struct ShortcutSettings: View {
         }
     }
 
+    private func conflictText(_ action: ShortcutAction) -> String {
+        if let other = shortcuts.duplicate(of: action) { return "Also assigned to \(other.name). Choose a different key." }
+        return "Another app or macOS is already using this combination."
+    }
+
     private func binding<Value>(_ action: ShortcutAction, _ keyPath: WritableKeyPath<Shortcut, Value>) -> Binding<Value> {
         Binding(get: { shortcuts.shortcut(action)[keyPath: keyPath] }, set: { newValue in
             var edited = shortcuts.shortcut(action)
@@ -173,10 +227,10 @@ private struct PrivacySettings: View {
         Form {
             Section("Permissions") {
                 row("Screen & System Audio", symbol: "display", granted: permissions.screenAllowed,
-                    status: permissions.screenAllowed ? "Allowed" : "Access needed",
-                    action: permissions.screenAllowed ? "Manage…" : "Set Up…") {
-                    if permissions.screenAllowed { permissions.openPrivacy(microphone: false) }
-                    else { permissions.requestScreen() }
+                    status: screenStatus,
+                    action: permissions.screenAccess == .notRequested ? "Allow…" : "Open Settings…") {
+                    if permissions.screenAccess == .notRequested { permissions.requestScreen() }
+                    else { permissions.openPrivacy(microphone: false) }
                 }
                 row("Microphone", symbol: "mic", granted: permissions.microphoneStatus == .authorized,
                     status: permissions.microphoneLabel, action: "Manage…") {
@@ -201,6 +255,14 @@ private struct PrivacySettings: View {
         }
     }
 
+    private var screenStatus: String {
+        switch permissions.screenAccess {
+        case .allowed: "Allowed"
+        case .denied: "Off. Turn it on in System Settings."
+        case .notRequested: "Not requested yet"
+        }
+    }
+
     private func row(_ title: String, symbol: String, granted: Bool, status: String, action: String,
                      perform: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
@@ -212,7 +274,7 @@ private struct PrivacySettings: View {
                     .foregroundStyle(granted ? Color.green : Color.secondary)
             }
             Spacer()
-            Button(action, action: perform).accessibilityLabel("\(action) \(title)")
+            Button(action, action: perform).accessibilityLabel("\(action.replacingOccurrences(of: "…", with: "")) for \(title)")
         }
         .padding(.vertical, 4)
     }

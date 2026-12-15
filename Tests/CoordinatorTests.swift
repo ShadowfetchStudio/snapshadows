@@ -41,7 +41,8 @@ private actor IsolatedStore: MediaStoring {
     private(set) var attempts = 0
     func validate(_ folder: URL, recording: Bool) {}
     func checkRecordingSpace(_ folder: URL) {}
-    func savePNG(_ image: CGImage, in folder: URL) throws -> CapturedMedia {
+    func saveImage(_ image: CGImage, in folder: URL, format: ImageFormat, naming: FileNaming,
+                   target: CaptureTarget?) throws -> CapturedMedia {
         attempts += 1
         throw CaptureIssue.pngEncoding
     }

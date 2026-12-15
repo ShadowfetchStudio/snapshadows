@@ -8,7 +8,6 @@ final class StatusController: NSObject {
     private let hosting: NSHostingController<CapturePopover>
     private let countdown = Countdown()
     private var confirmation: Task<Void, Never>?
-    private var symbol = StatusController.menuSymbol()
 
     init(model: AppModel) {
         self.model = model
@@ -65,23 +64,25 @@ final class StatusController: NSObject {
         button.contentTintColor = nil
         button.title = ""
         button.imagePosition = .imageOnly
+        button.image = Self.image(for: phase)
+        button.appearsDisabled = false
         var tooltip = "SnapShadows"
         switch phase {
         case .recording:
-            button.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Recording")
             button.contentTintColor = .systemRed
             button.imagePosition = .imageLeading
             button.title = " " + model.capture.progress.clock
-            tooltip = "Recording \(model.capture.progress.clock) · Right-click to stop"
+            tooltip = "Recording \(model.capture.progress.clock). Click for options, right-click to stop."
         case .countdown(let remaining):
-            button.image = NSImage(systemSymbolName: "timer", accessibilityDescription: "Timer")
             button.imagePosition = .imageLeading
             button.title = " \(remaining)"
             tooltip = phase.label
         case .preparing, .selecting, .saving, .starting, .finalizing:
-            button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: phase.label)
+            // Dimmed while busy, so the item reads as "working" without a spinner in the menu bar.
+            button.appearsDisabled = phase != .finalizing
             tooltip = phase.label
-        case .idle: button.image = symbol
+        case .idle:
+            if let label = model.shortcuts.label(.captureRegion) { tooltip = "SnapShadows · Region \(label)" }
         }
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
@@ -100,36 +101,24 @@ final class StatusController: NSObject {
         }
     }
 
-    /// A one-color version of the SP mark remains readable in the system status area.
-    private static func menuSymbol() -> NSImage {
-        let image = NSImage(size: NSSize(width: 23, height: 18), flipped: false) { rect in
-            let path = NSBezierPath()
-            for x: CGFloat in [1.25, rect.width - 1.25] {
-                for y: CGFloat in [1.25, rect.height - 1.25] {
-                    let dx: CGFloat = x < rect.midX ? 1 : -1
-                    let dy: CGFloat = y < rect.midY ? 1 : -1
-                    path.move(to: CGPoint(x: x, y: y + dy * 4))
-                    path.line(to: CGPoint(x: x, y: y + dy * 2))
-                    path.curve(to: CGPoint(x: x + dx * 2, y: y),
-                               controlPoint1: CGPoint(x: x, y: y + dy * 0.8),
-                               controlPoint2: CGPoint(x: x + dx * 0.8, y: y))
-                    path.line(to: CGPoint(x: x + dx * 4, y: y))
-                }
-            }
-            NSColor.black.setStroke()
-            path.lineWidth = 1.5
-            path.lineCapStyle = .round
-            path.stroke()
-            let text = "SP" as NSString
-            let style: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .bold),
-                                                        .foregroundColor: NSColor.black]
-            let size = text.size(withAttributes: style)
-            text.draw(at: CGPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2),
-                      withAttributes: style)
-            return true
+    /// SF Symbols keep the status item consistent with the system menu bar at every size,
+    /// in light, dark and Increase Contrast. Red is reserved for an active recording.
+    static func symbol(for phase: CapturePhase) -> (name: String, description: String) {
+        switch phase {
+        case .idle: ("camera.viewfinder", "SnapShadows")
+        case .recording: ("record.circle", "Recording")
+        case .countdown: ("timer", "Timer")
+        case .finalizing: ("arrow.down.circle", "Saving recording")
+        case .preparing, .selecting, .saving, .starting: ("camera.viewfinder", phase.label)
         }
-        image.isTemplate = true
-        image.accessibilityDescription = "SnapShadows"
+    }
+
+    private static func image(for phase: CapturePhase) -> NSImage? {
+        let (name, description) = symbol(for: phase)
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: description)?
+            .withSymbolConfiguration(config)
+        image?.isTemplate = true
         return image
     }
 }

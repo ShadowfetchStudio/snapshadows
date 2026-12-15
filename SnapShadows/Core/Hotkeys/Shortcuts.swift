@@ -130,6 +130,13 @@ final class Shortcuts {
         return action.flatMap { label($0) }
     }
 
+    /// Another enabled action bound to the same combination, if any.
+    func duplicate(of action: ShortcutAction) -> ShortcutAction? {
+        let value = shortcut(action)
+        guard value.enabled else { return nil }
+        return ShortcutAction.allCases.first { $0 != action && shortcut($0).enabled && shortcut($0) == value }
+    }
+
     func install() {
         guard handler == nil else { return }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

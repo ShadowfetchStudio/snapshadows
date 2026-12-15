@@ -16,12 +16,13 @@ final class PreferencesTests: XCTestCase {
         let memory = MemoryPreferences()
         let prefs = Preferences(defaults: memory)
         XCTAssertFalse(prefs.values.video.expectsAudio)
-        XCTAssertFalse(prefs.values.copyPNG)
+        XCTAssertEqual(prefs.values.afterCapture, .save)
+        XCTAssertEqual(prefs.values.preview, .floating)
         XCTAssertEqual(prefs.values.video.preset, .fullHD)
         prefs.values.delay = .five
         prefs.values.video.systemAudio = true
         prefs.values.video.preset = .hd
-        prefs.values.copyPNG = true
+        prefs.values.afterCapture = .saveAndCopy
         let snapshot = prefs.request(.recording, .window)
         XCTAssertEqual(prefs.values, Preferences(defaults: memory).values)
         prefs.values.video.microphone = true

@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindow: NSObject, NSToolbarDelegate {
     private let model: AppModel
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 548, height: 418),
+    private let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size),
                                   styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)
     private let toolbar = NSToolbar(identifier: "SnapShadows.Settings")

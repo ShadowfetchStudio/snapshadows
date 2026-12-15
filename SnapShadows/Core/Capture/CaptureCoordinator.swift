@@ -65,7 +65,7 @@ final class CaptureCoordinator {
         try Task.checkCancellation()
         try await permissions.authorize(request)
         try Task.checkCancellation()
-        try await store.validate(request.folder, recording: request.mode == .recording)
+        try await store.validate(request.destination, recording: request.mode == .recording)
         try Task.checkCancellation()
         guard transition(.selecting, id) else { throw CancellationError() }
         let target = try await selector.select(request)
@@ -86,12 +86,13 @@ final class CaptureCoordinator {
         if request.mode == .screenshot {
             guard transition(.saving, id) else { throw CancellationError() }
             let image = try await screenshot.capture(target)
-            return try await store.savePNG(image, in: request.folder)
+            return try await store.saveImage(image, in: request.destination, format: request.format,
+                                             naming: request.naming, target: request.target)
         }
 
         try await store.validate(request.folder, recording: true)
         try Task.checkCancellation()
-        let file = StagedFile(folder: request.folder, mode: .recording)
+        let file = StagedFile(folder: request.folder, mode: .recording, naming: request.naming, target: request.target)
         let session = makeSession()
         recorder = session
         guard transition(.starting, id) else { throw CancellationError() }
@@ -113,6 +114,13 @@ final class CaptureCoordinator {
         guard lifecycle.transition(phase, for: id) else { return false }
         changed?()
         return true
+    }
+
+    /// Keeps "Last capture" accurate after the user saves a clipboard-only screenshot or
+    /// moves the file to the Trash.
+    func updateLatest(_ old: URL, to media: CapturedMedia?) {
+        guard latest?.url == old else { return }
+        latest = media
     }
 
     func cancel() {

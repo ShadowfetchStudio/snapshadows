@@ -9,6 +9,9 @@ protocol AppActions: AnyObject {
     func openFolder()
     func copy(_ media: CapturedMedia)
     func reveal(_ media: CapturedMedia)
+    func save(_ media: CapturedMedia)
+    func trash(_ media: CapturedMedia)
+    func openRecent(_ url: URL)
     func showAbout()
 }
 
@@ -24,7 +27,9 @@ final class AppModel {
     var repeatable: DisplayRegion?
     var settingsSection: SettingsSection = .general
     /// Partial files left by an interrupted session in the current save folder.
-    private(set) var unfinished: [URL] = []
+    var unfinished: [URL] = []
+    /// The newest finished captures in the save folder, newest first.
+    var recent: [URL] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
 
     init(defaults: any PreferenceStore = UserDefaults.standard) {
@@ -47,9 +52,12 @@ final class AppModel {
         let folder = preferences.folder
         scan?.cancel()
         scan = Task { [weak self] in
-            let found = await Task.detached(priority: .utility) { MediaStore.unfinishedFiles(in: folder) }.value
+            let (found, latest) = await Task.detached(priority: .utility) {
+                (MediaStore.unfinishedFiles(in: folder), MediaStore.recentCaptures(in: folder, limit: 5))
+            }.value
             guard let self, !Task.isCancelled, self.capture.isIdle, self.preferences.folder == folder else { return }
             if self.unfinished != found { self.unfinished = found }
+            if self.recent != latest { self.recent = latest }
         }
     }
 
@@ -87,6 +95,20 @@ final class AppModel {
     func chooseFolder() {
         actions?.dismissPanel()
         preferences.chooseFolder()
+    }
+}
+
+/// What Quit does in each capture phase. Shutdown, restart and log out never wait on a
+/// question: a recording is stopped and saved, and macOS waits for the reply.
+enum TerminationPlan: Equatable {
+    case quitNow, askThenStop, stopAndWait, cancelAndWait, keepWaiting
+
+    static func decide(_ phase: CapturePhase, quitPending: Bool, poweringOff: Bool) -> Self {
+        if phase == .idle { return .quitNow }
+        if quitPending { return .keepWaiting }
+        if phase.isCancellable { return .cancelAndWait }
+        if phase == .recording || phase == .starting { return poweringOff ? .stopAndWait : .askThenStop }
+        return .stopAndWait
     }
 }
 

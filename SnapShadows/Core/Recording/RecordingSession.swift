@@ -111,11 +111,18 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
         }
     }
 
+    /// Finalization rewrites the movie index, which grows with the recording. Allow 30 s plus
+    /// 10 s per GiB written, capped at 5 minutes, so a long session is not cut off while finishing.
+    nonisolated static func finalizeTimeout(bytes: Int64) -> Int {
+        let gib = Double(max(0, bytes)) / Double(1 << 30)
+        return min(300, 30 + Int((gib * 10).rounded(.up)))
+    }
+
     func stop() {
         guard !gate.completed, !gate.stopRequested else { return }
         let shouldStopNow = gate.requestStop()
         onFinalizing?(nil)
-        armTimeout(seconds: 30)
+        armTimeout(seconds: Self.finalizeTimeout(bytes: status.bytes))
         if shouldStopNow { stopStream() }
     }
 

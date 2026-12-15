@@ -7,7 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     private var status: StatusController?
     private var settings: SettingsWindow?
     private let preview = PreviewWindow()
+    private let quickPreview = QuickPreview()
     private var quitPending = false
+    private var poweringOff = false
+    private let recentMenu = NSMenu(title: "Open Recent")
     private var testing: Bool {
         let env = ProcessInfo.processInfo.environment
         return env["XCTestConfigurationFilePath"] != nil || env["XCTestSessionIdentifier"] != nil
@@ -28,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(willPowerOff), name: NSWorkspace.willPowerOffNotification, object: nil
         )
         NotificationCenter.default.addObserver(self, selector: #selector(deviceRemoved(_:)),
                                                name: AVCaptureDevice.wasDisconnectedNotification, object: nil)
@@ -54,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         model.repeatable = model.selector.repeatableRegion
     }
 
+    @objc private func willPowerOff() { poweringOff = true }
+
     @objc private func willSleep() {
         model.capture.interrupt("Recording stopped because the Mac went to sleep.")
     }
@@ -73,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             status?.dismiss()
             settings?.hide()
             preview.close()
+            quickPreview.close(animated: false)
         }
         status?.update()
     }
@@ -96,34 +105,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 var copied = false
-                if request.copyPNG && media.isImage {
+                if request.copiesImage && media.isImage {
                     do { try await ImageFile.copy(media.url); copied = true }
-                    catch { self.report(error, title: "Saved, but couldn’t copy the image") }
+                    catch {
+                        self.report(error, title: media.isSaved ? "Saved, but couldn’t copy the image"
+                                                                : "Couldn’t copy the screenshot")
+                    }
                 }
                 guard self.model.capture.isIdle, self.model.capture.latest == media else { return }
-                self.status?.confirm(copied ? "Screenshot saved and copied" : "Capture saved")
-                if request.preview { self.preview.open(media, model: self.model, copied: copied) }
+                self.status?.confirm(Self.confirmation(media, copied: copied))
+                switch request.preview {
+                case .floating: self.quickPreview.show(media, model: self.model, copied: copied)
+                case .window: self.preview.open(media, model: self.model, copied: copied)
+                case .none: break
+                }
                 if let warning { self.notice("Recording stopped and saved", text: warning) }
             }
         }
     }
 
+    static func confirmation(_ media: CapturedMedia, copied: Bool) -> String {
+        if !media.isImage { return "Recording saved" }
+        if !media.isSaved { return copied ? "Screenshot copied" : "Screenshot ready" }
+        return copied ? "Screenshot saved and copied" : "Screenshot saved"
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let capture = model.capture
-        if capture.isIdle { return .terminateNow }
-        if quitPending { return .terminateLater }
-        if capture.canStop {
+        switch TerminationPlan.decide(capture.phase, quitPending: quitPending, poweringOff: poweringOff) {
+        case .quitNow: return .terminateNow
+        case .keepWaiting: return .terminateLater
+        case .askThenStop:
             let alert = NSAlert()
             alert.messageText = "Stop recording and quit?"
-            alert.informativeText = "SnapShadows will finish saving before it quits."
+            alert.informativeText = "SnapShadows will finish saving the recording before it quits."
             alert.addButton(withTitle: "Stop and Save")
             alert.addButton(withTitle: "Cancel")
             alert.buttons.last?.keyEquivalent = "\u{1b}"
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            if capture.isIdle { return .terminateNow }
+            quitPending = true
+            capture.stop()
+        case .stopAndWait:
+            quitPending = true
+            capture.stop()
+        case .cancelAndWait:
+            quitPending = true
+            capture.cancel()
         }
-        if capture.isIdle { return .terminateNow }
-        quitPending = true
-        if capture.phase.isCancellable { capture.cancel() } else { capture.stop() }
         return .terminateLater
     }
 
@@ -143,8 +172,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
 
     func openPreview(_ media: CapturedMedia) {
         dismissPanel()
+        quickPreview.close(animated: false)
         guard checkExists(media) else { return }
         preview.open(media, model: model)
+    }
+
+    func openRecent(_ url: URL) {
+        dismissPanel()
+        Task { @MainActor in
+            do { openPreview(try await MediaInfo.load(url)) }
+            catch {
+                notice("Can’t open the capture",
+                       text: "“\(url.lastPathComponent)” may have moved or be damaged. Open the capture folder to look for it.")
+                model.scanUnfinished()
+            }
+        }
+    }
+
+    /// Moves a clipboard-only screenshot into the capture folder.
+    func save(_ media: CapturedMedia) {
+        guard checkExists(media) else { return }
+        let folder = model.preferences.folder
+        Task { @MainActor in
+            do {
+                let saved = try await MediaStore().adopt(media, into: folder)
+                model.capture.updateLatest(media.url, to: saved)
+                quickPreview.replace(media.url, with: saved)
+                preview.replace(media.url, with: saved, model: model)
+                status?.confirm("Screenshot saved")
+                model.scanUnfinished()
+            } catch { report(error, title: "Couldn’t save the screenshot") }
+        }
+    }
+
+    /// Moves the file to the Trash, where the user can still put it back. Never deletes outright.
+    func trash(_ media: CapturedMedia) {
+        guard checkExists(media) else { return }
+        do {
+            try FileManager.default.trashItem(at: media.url, resultingItemURL: nil)
+            model.capture.updateLatest(media.url, to: nil)
+            if quickPreview.media?.url == media.url { quickPreview.close() }
+            preview.closeIfShowing(media.url)
+            status?.confirm("Moved to Trash")
+            model.scanUnfinished()
+        } catch {
+            notice("Couldn’t move the capture to the Trash",
+                   text: "Check that you can change files in \(media.url.deletingLastPathComponent().lastPathComponent), then try again in Finder.")
+        }
     }
 
     func openFolder() {
@@ -160,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
 
     func reveal(_ media: CapturedMedia) {
         dismissPanel()
+        quickPreview.close()
         guard checkExists(media) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([media.url])
     }
@@ -210,6 +285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         } else if issue == .screenPermission || issue == .microphonePermission {
             alert.addButton(withTitle: "Open System Settings")
             action = { self.model.permissions.openPrivacy(microphone: issue == .microphonePermission) }
+        } else if issue == .unsupportedFormat {
+            alert.addButton(withTitle: "Open Settings")
+            action = { self.openSettings(.general) }
         } else if issue == .notWritable || issue == .insufficientDisk {
             alert.addButton(withTitle: "Choose Folder…")
             action = { self.model.chooseFolder() }
@@ -219,25 +297,131 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     }
 
     @objc private func showSettings() { openSettings(.general) }
+    @objc private func showShortcuts() { openSettings(.shortcuts) }
     @objc private func showPanel() { status?.show() }
+    @objc private func showFolder() { openFolder() }
+    @objc private func stopRecording() { model.execute(.stop) }
 
+    @objc private func runCapture(_ sender: NSMenuItem) {
+        guard let action = ShortcutAction(rawValue: sender.tag) else { return }
+        model.execute(action)
+    }
+
+    @objc private func openRecentItem(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { openRecent(url) }
+    }
+
+    @objc private func showHelp() {
+        if let url = URL(string: "https://github.com/ShadowfetchStudio/snapshadows#readme") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// The menu bar appears while SnapShadows is active (panel, settings or preview open).
+    /// Capture items show the global shortcuts; the global handler runs them, so a press is never doubled.
     private func installMenu() {
         let menu = NSMenu()
-        let app = NSMenu(title: "SnapShadows")
-        func item(_ title: String, _ action: Selector, _ key: String, target: AnyObject? = nil) {
-            let entry = app.addItem(withTitle: title, action: action, keyEquivalent: key)
-            entry.target = target
+        func submenu(_ title: String, _ build: (NSMenu) -> Void) -> NSMenu {
+            let sub = NSMenu(title: title)
+            build(sub)
+            let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            root.submenu = sub
+            menu.addItem(root)
+            return sub
         }
-        item("About SnapShadows", #selector(showAbout), "", target: self)
-        app.addItem(.separator())
-        item("Capture Panel", #selector(showPanel), "n", target: self)
-        item("Settings…", #selector(showSettings), ",", target: self)
-        app.addItem(.separator())
-        item("Close Window", #selector(NSWindow.performClose(_:)), "w")
-        item("Quit SnapShadows", #selector(NSApplication.terminate(_:)), "q")
-        let root = NSMenuItem()
-        root.submenu = app
-        menu.addItem(root)
+        func add(_ menu: NSMenu, _ title: String, _ action: Selector?, _ key: String = "",
+                 _ modifiers: NSEvent.ModifierFlags = .command, target: AnyObject? = nil) -> NSMenuItem {
+            let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            entry.keyEquivalentModifierMask = modifiers
+            entry.target = target
+            return entry
+        }
+        _ = submenu("SnapShadows") { app in
+            _ = add(app, "About SnapShadows", #selector(showAbout), target: self)
+            app.addItem(.separator())
+            _ = add(app, "Settings…", #selector(showSettings), ",", target: self)
+            app.addItem(.separator())
+            _ = add(app, "Hide SnapShadows", #selector(NSApplication.hide(_:)), "h")
+            _ = add(app, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
+            app.addItem(.separator())
+            _ = add(app, "Quit SnapShadows", #selector(NSApplication.terminate(_:)), "q")
+        }
+        _ = submenu("File") { file in
+            _ = add(file, "Capture Panel", #selector(showPanel), "n", target: self)
+            _ = add(file, "Open Capture Folder", #selector(showFolder), "o", target: self)
+            let recent = file.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "")
+            recentMenu.delegate = self
+            recent.submenu = recentMenu
+            file.addItem(.separator())
+            _ = add(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
+        }
+        _ = submenu("Edit") { edit in
+            _ = add(edit, "Undo", Selector(("undo:")), "z")
+            _ = add(edit, "Redo", Selector(("redo:")), "z", [.command, .shift])
+            edit.addItem(.separator())
+            _ = add(edit, "Cut", #selector(NSText.cut(_:)), "x")
+            _ = add(edit, "Copy", #selector(NSText.copy(_:)), "c")
+            _ = add(edit, "Paste", #selector(NSText.paste(_:)), "v")
+            _ = add(edit, "Select All", #selector(NSText.selectAll(_:)), "a")
+        }
+        _ = submenu("Capture") { capture in
+            capture.delegate = self
+            for action in ShortcutAction.allCases where action != .stop {
+                if action == .recordRegion { capture.addItem(.separator()) }
+                let entry = add(capture, action.name, #selector(runCapture(_:)), target: self)
+                entry.tag = action.rawValue
+            }
+            capture.addItem(.separator())
+            let stop = add(capture, "Stop Recording", #selector(stopRecording), target: self)
+            stop.tag = ShortcutAction.stop.rawValue
+        }
+        let window = submenu("Window") { window in
+            _ = add(window, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
+            _ = add(window, "Zoom", #selector(NSWindow.performZoom(_:)))
+        }
+        NSApp.windowsMenu = window
+        let help = submenu("Help") { help in
+            _ = add(help, "SnapShadows Help", #selector(showHelp), "?", target: self)
+            _ = add(help, "Keyboard Shortcuts", #selector(showShortcuts), target: self)
+        }
+        NSApp.helpMenu = help
         NSApp.mainMenu = menu
+    }
+}
+
+extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === recentMenu {
+            menu.removeAllItems()
+            for url in model.recent {
+                let entry = menu.addItem(withTitle: url.lastPathComponent, action: #selector(openRecentItem(_:)),
+                                         keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = url
+                entry.image = NSImage(systemSymbolName: url.pathExtension == "mov" ? "film" : "photo",
+                                      accessibilityDescription: nil)
+            }
+            if model.recent.isEmpty {
+                menu.addItem(withTitle: "No Recent Captures", action: nil, keyEquivalent: "").isEnabled = false
+            }
+            return
+        }
+        // Mirror the live global shortcuts next to each capture command.
+        for entry in menu.items {
+            guard let action = ShortcutAction(rawValue: entry.tag), entry.action != nil else { continue }
+            let shortcut = model.shortcuts.shortcut(action)
+            if model.shortcuts.label(action) != nil, let key = shortcut.key.lowercased().first {
+                entry.keyEquivalent = String(key)
+                entry.keyEquivalentModifierMask = shortcut.modifiers.eventFlags
+            } else {
+                entry.keyEquivalent = ""
+            }
+        }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(runCapture(_:)) { return model.capture.isIdle }
+        if menuItem.action == #selector(stopRecording) { return !model.capture.isIdle }
+        return true
     }
 }

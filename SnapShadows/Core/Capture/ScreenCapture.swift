@@ -41,8 +41,9 @@ struct ResolvedTarget {
         config.captureResolution = .best
         if let sourceRect { config.sourceRect = sourceRect }
         if let video {
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-            config.queueDepth = 4
+            config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(video.frameRate.rawValue))
+            config.queueDepth = video.frameRate.queueDepth
+            config.showMouseClicks = video.cursor && video.showClicks
             config.capturesAudio = video.systemAudio
             config.captureMicrophone = video.microphone
             config.excludesCurrentProcessAudio = true
@@ -50,6 +51,12 @@ struct ResolvedTarget {
         }
         return config
     }
+}
+
+extension FrameRate {
+    /// Surfaces held by ScreenCaptureKit. More headroom at 60 fps lets the encoder fall
+    /// briefly behind without the stream dropping frames; Apple allows up to 8.
+    var queueDepth: Int { self == .sixty ? 8 : 5 }
 }
 
 @MainActor
