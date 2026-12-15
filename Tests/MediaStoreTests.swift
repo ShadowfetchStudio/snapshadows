@@ -123,7 +123,10 @@ final class UnfinishedFileTests: XCTestCase {
         try manager.createDirectory(at: folder.appendingPathComponent("SnapShadows-\(UUID().uuidString).partial.mov"),
                                     withIntermediateDirectories: false)
 
-        let found = MediaStore.unfinishedFiles(in: folder)
+        let snapshot = MediaStore.history(in: folder)
+        XCTAssertEqual(snapshot.recent.map(\.lastPathComponent), ["Recording 2026-12-15 at 02.12.18.mov"])
+        XCTAssertEqual(snapshot.unfinished, MediaStore.unfinishedFiles(in: folder))
+        let found = snapshot.unfinished
         XCTAssertEqual(found.map(\.lastPathComponent), [older.lastPathComponent, newer.lastPathComponent])
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).count, 4)
         XCTAssertEqual(MediaStore.unfinishedFiles(in: folder.appendingPathComponent("missing")), [])

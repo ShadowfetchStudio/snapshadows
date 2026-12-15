@@ -52,9 +52,14 @@ final class AppModel {
         let folder = preferences.folder
         scan?.cancel()
         scan = Task { [weak self] in
-            let (found, latest) = await Task.detached(priority: .utility) {
-                (MediaStore.unfinishedFiles(in: folder), MediaStore.recentCaptures(in: folder, limit: 5))
-            }.value
+            // Showing the popover and becoming active often arrive together.
+            do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+            let worker = Task.detached(priority: .utility) { MediaStore.history(in: folder) }
+            let (found, latest) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard let self, !Task.isCancelled, self.capture.isIdle, self.preferences.folder == folder else { return }
             if self.unfinished != found { self.unfinished = found }
             if self.recent != latest { self.recent = latest }

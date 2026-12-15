@@ -104,44 +104,41 @@ actor MediaStore: MediaStoring {
         self.capacity = capacity
     }
 
-    /// Staged files from an earlier session that never reached their final name, oldest first.
-    /// They are listed so the user can inspect them. SnapShadows never deletes them.
-    nonisolated static func unfinishedFiles(in folder: URL) -> [URL] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
-        guard let items = try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
-        ) else { return [] }
-        let staged = items.compactMap { url -> (URL, Date)? in
-            let name = url.lastPathComponent
-            guard StagedFile.isStagedName(name),
-                  let values = try? url.resourceValues(forKeys: Set(keys)),
-                  values.isRegularFile == true else { return nil }
-            return (url, values.contentModificationDate ?? .distantPast)
-        }
-        return staged.sorted { $0.1 < $1.1 }.map(\.0)
-    }
-
-    /// The newest finished captures in a folder, newest first. A file qualifies when it carries
-    /// the capture tag, or when it uses the 0.1 naming scheme (saved before tags existed).
-    nonisolated static func recentCaptures(in folder: URL, limit: Int = 6) -> [URL] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .creationDateKey]
-        guard limit > 0, let items = try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
-        ) else { return [] }
+    /// Use one directory listing for both sections. Never modify interrupted captures.
+    nonisolated static func history(in folder: URL, limit: Int = 5) -> (unfinished: [URL], recent: [URL]) {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .creationDateKey, .contentModificationDateKey]
+        guard !Task.isCancelled, let items = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        ) else { return ([], []) }
+        var staged: [(URL, Date)] = []
+        var candidates: [(URL, Date)] = []
         let media = ImageFormat.readableExtensions.union(["mov"])
-        let candidates = items.compactMap { url -> (URL, Date)? in
-            let name = url.lastPathComponent
-            guard media.contains(url.pathExtension.lowercased()), !StagedFile.isStagedName(name),
-                  let values = try? url.resourceValues(forKeys: Set(keys)),
-                  values.isRegularFile == true else { return nil }
-            return (url, values.creationDate ?? .distantPast)
-        }.sorted { $0.1 > $1.1 }
+        for url in items {
+            guard !Task.isCancelled else { return ([], []) }
+            let partial = StagedFile.isStagedName(url.lastPathComponent)
+            guard partial || (limit > 0 && media.contains(url.pathExtension.lowercased())),
+                  let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            if partial {
+                staged.append((url, values.contentModificationDate ?? .distantPast))
+            } else {
+                candidates.append((url, values.creationDate ?? .distantPast))
+            }
+        }
+        candidates.sort { $0.1 > $1.1 }
         var found: [URL] = []
-        // Bound the attribute reads in very large folders such as the Desktop.
-        for (url, _) in candidates.prefix(400) where found.count < limit {
+        for (url, _) in candidates.prefix(400) {
+            guard found.count < limit, !Task.isCancelled else { break }
             if CaptureTag.isMarked(url) || isLegacyName(url.lastPathComponent) { found.append(url) }
         }
-        return found
+        return (staged.sorted { $0.1 < $1.1 }.map(\.0), found)
+    }
+
+    nonisolated static func unfinishedFiles(in folder: URL) -> [URL] {
+        history(in: folder, limit: 0).unfinished
+    }
+
+    nonisolated static func recentCaptures(in folder: URL, limit: Int = 6) -> [URL] {
+        history(in: folder, limit: limit).recent
     }
 
     nonisolated static func isLegacyName(_ name: String) -> Bool {
