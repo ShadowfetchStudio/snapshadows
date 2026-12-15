@@ -31,15 +31,29 @@ if [[ ! -d "$install_dir" || ! -w "$install_dir" ]]; then
     exit 1
 fi
 
-# Refuse to swap out an app that is running from the destination, unless asked to.
-if pgrep -f "^$destination/Contents/MacOS/$app" >/dev/null 2>&1; then
-    if [[ $force -eq 0 ]]; then
-        echo "$app is running from $destination." >&2
-        echo "Quit it first (menu bar icon → ⋯ → Quit), or run again with --force." >&2
+# A name match alone isn't proof that this is our own app. Check again after
+# the build in case the app launched or the destination changed meanwhile.
+check_destination() {
+    if [[ -L "$destination" ]]; then
+        echo "Refusing to replace a symbolic link at $destination." >&2
         exit 1
     fi
-    echo "Replacing a running copy (--force). Quit and reopen $app afterwards to use the new build."
-fi
+    [[ -e "$destination" ]] || return 0
+    local identifier
+    identifier=$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null || true)
+    if [[ "$identifier" != studio.shadowfetch.snapshadows ]]; then
+        echo "An unrelated or unreadable item occupies $destination. It has been preserved." >&2
+        exit 1
+    fi
+    if ps -axo comm= | grep -Fx "$destination/Contents/MacOS/$app" >/dev/null; then
+        if [[ $force -eq 0 ]]; then
+            echo "Quit $app before updating it, or use --force." >&2
+            exit 1
+        fi
+        echo "Reopen $app after replacement to use the new build."
+    fi
+}
+check_destination
 
 echo "Building Release…"
 xcodebuild -project "$app.xcodeproj" -scheme "$app" -configuration Release \
@@ -59,33 +73,48 @@ while read -r hash name; do
 done < <(security find-identity -v -p codesigning 2>/dev/null |
     sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\(Apple Development:[^"]*\)"$/\1 \2/p')
 
-staging="$install_dir/.$app.app.installing-$$"
-previous="$destination.previous"
-cleanup() { [[ -e "$staging" ]] && rm -rf "$staging"; return 0; }
+# Use a unique private directory on the destination volume. Never reuse or
+# erase a .previous directory that may hold the only copy from an interrupted install.
+work=$(mktemp -d "$install_dir/.$app-install.XXXXXX")
+staging="$work/$app.app"
+previous="$work/previous.app"
+cleanup() {
+    if [[ -e "$previous" ]]; then
+        if [[ ! -e "$destination" && ! -L "$destination" ]]; then
+            mv "$previous" "$destination" || echo "Restore the earlier app from $previous" >&2
+        else
+            echo "Earlier app preserved at $previous" >&2
+        fi
+    fi
+    if [[ ! -e "$previous" ]]; then
+        [[ ! -e "$staging" ]] || rm -rf "$staging"
+        rmdir "$work" 2>/dev/null || true
+    fi
+}
 trap cleanup EXIT
 
 ditto "$product" "$staging"
 if [[ "$identity" == "-" ]]; then
     echo "Signing ad hoc (no Apple Development identity for team $team in the keychain)."
 else
-    echo "Signing with Apple Development identity $identity (team $team)."
+    echo "Signing with Apple Development."
 fi
 codesign --force --options runtime --timestamp=none \
     --entitlements "$app/Resources/$app.entitlements" --sign "$identity" "$staging"
 codesign --verify --deep --strict --verbose=1 "$staging"
 
-# Swap in place: keep the old copy until the new one is at the final path.
-rm -rf "$previous"
+check_destination
 if [[ -e "$destination" ]]; then
     mv "$destination" "$previous"
 fi
-if ! mv "$staging" "$destination"; then
-    echo "Couldn’t move the new build into place. Restoring the previous copy." >&2
-    [[ -e "$previous" ]] && mv "$previous" "$destination"
+mv "$staging" "$destination"
+if ! codesign --verify --deep --strict "$destination"; then
+    echo "Installed signature failed verification. Reverting the update." >&2
+    mv "$destination" "$staging"
     exit 1
 fi
-rm -rf "$previous"
-codesign --verify --deep --strict "$destination"
+# Only remove our own displaced copy, after verifying the replacement.
+[[ ! -e "$previous" ]] || rm -rf "$previous"
 
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$destination/Contents/Info.plist")
 build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$destination/Contents/Info.plist")
