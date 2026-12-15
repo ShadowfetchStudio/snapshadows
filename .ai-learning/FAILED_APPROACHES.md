@@ -6,3 +6,7 @@
 - Walking a SwiftUI `NSHostingView` with `accessibilityChildren()`/`accessibilityLabel()` in-process returns nothing; use the AX C API. (Cycle 2)
 - Reviewing Liquid Glass UI from `cacheDisplay` renders: the glass buttons and background are missing. Render the material fallback. (Cycle 2)
 - `SCStreamConfiguration.queueDepth = 4` at 60 fps: only ~44 fps delivered. Use 8. (Cycle 2)
+
+## 0.2.3 · Preview
+
+Geometry tests passed while actual pointer tracking failed. A second bug saved a stale 43 × 44 selection through the shortcut after resizing. Use native pointer tracking including mouse-up, one set of commands across widths and the live selection binding at invocation. Always replay draw, resize, move and keyboard export, then compare decoded output to source coordinates.

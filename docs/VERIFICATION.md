@@ -87,3 +87,7 @@ Use a disposable test folder and non-sensitive content. Confirm the file and pla
 - [ ] 0.2: check the floating preview on a real capture (appearance on macOS 26 Liquid Glass and macOS 15 material, Reduce Motion, hover pause, Escape), clipboard-only Save, Move to Trash, the File → Open Recent menu and the status item states.
 
 The app does not offer pause, OCR, a history library, annotation or trimming.
+
+## Local 0.2.3 candidate
+
+See the [engineering report](ENGINEERING-0.2.3.md) and [workflow evidence](../.ai-learning/REVIEW-0.2.3.md).

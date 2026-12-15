@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 (6) · local candidate
+
+- Drag, move and resize a crop in the fitted preview. Save a separate PNG with ⌘S or share or copy just the selected pixels. The original remains unchanged.
+- See new files in Recent sooner. Switching folders clears the previous list immediately on refresh.
+- Preserve newer clipboard contents when an older image finishes preparing.
+- Keep long Unicode names within the file component budget and handle duplicate names.
+- Keep existing recovery folders intact during updates. Refuse symbolic links and unrelated install destinations.
+- [Test results and limitations](docs/ENGINEERING-0.2.3.md)
+
 ## 0.2.1 — 2026-12-15
 
 - Choose Region, Window or Entire Display from a shorter menu with native timer, save and folder controls.

@@ -22,6 +22,8 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
 
 [Download 0.2.1](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.2.1) · [Before and after](docs/DESIGN_REVIEW.md)
 
+The source tree includes the 0.2.3 candidate. The public 0.2.1 download predates the crop controls.
+
 ## Build and run
 
 Use a Mac with Xcode 16 or later and the macOS 15 SDK or newer. The project uses Swift 6 and Apple frameworks. There are no external packages to install.
@@ -56,11 +58,13 @@ Choose what happens after a screenshot in the panel or **Settings → General**:
 
 The default destination is `~/Pictures/SnapShadows`. Change it in **Settings → General** or from the folder menu. Settings also choose the screenshot format (PNG, JPEG, HEIC), the file name pattern (`{type} {date} at {time}` by default; `{target}` adds Region, Window or Display), and the preview style (floating thumbnail, preview window, or none). Screenshot resolution is independent of the recording settings.
 
-## Copy or share a crop in the development build
+## Save, copy or share a crop in 0.2.3 (local candidate)
 
-Open a screenshot from the floating preview or Recent. Drag across the fitted image, or press **⌘K** for a centered starting selection. Arrow keys move it. Hold **Option** to resize or **Shift** for ten-pixel steps. Choose **Copy Crop** (⌘C) or **Share Crop** to export only the selected pixels as PNG. Escape returns to the original.
+Open a screenshot from the floating preview or Recent. Drag across the fitted image, or press **⌘K** for a centered starting selection. Drag inside a selection to move it, drag a handle to resize, or drag outside to start again. Arrow keys move it. Hold **Option** to resize or **Shift** for ten-pixel steps. Choose **Save Crop** (⌘S) for a separate PNG in your capture folder. **Show in Finder** reveals it. Choose **Copy Crop** (⌘C) or **Share Crop** to export only the selected pixels as PNG. Done or Escape returns to the original.
 
-The original stays intact. If you enabled automatic copying, the full screenshot can already be on your clipboard. Sharing a crop does not clear it. See the [workflow review](.ai-learning/PRODUCT_EXCELLENCE.md).
+The original stays intact. If you enabled automatic copying, the full screenshot can already be on your clipboard. Sharing a crop does not clear it. See the [engineering review](docs/ENGINEERING-0.2.3.md) and [workflow review](.ai-learning/PRODUCT_EXCELLENCE.md).
+
+![Crop selection with resize handles and export options](docs/images/crop-023-dark.png)
 
 ## Find past captures
 
@@ -90,7 +94,10 @@ While SnapShadows is active (panel, settings or preview open):
 | Open capture folder | ⌘O |
 | Settings | ⌘, |
 | Copy image (preview) | ⌘C |
-| Save clipboard-only shot (preview) | ⌘S |
+| Start a crop in the screenshot preview | ⌘K |
+| Save the selected crop or save a temporary original outside crop mode | ⌘S |
+| Copy selection while cropping | ⌘C |
+| Finish cropping | Esc |
 | Show in Finder (preview) | ⌘R |
 | Move to Trash (preview, asks first) | ⌘⌫ |
 | Actual size / fit (preview) | ⌘1 |

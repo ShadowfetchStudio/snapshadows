@@ -42,3 +42,22 @@ No regression. The launch difference is within the run-to-run spread on a shared
 ## Cycle 3 · 0.2.1
 
 Optimized Swift harness, 1,500 unrelated PNG filenames and five legacy captures in a temporary folder. Discarded the first run. Baseline two listings took 7, 6, 7, 7, 7, 6, 7 ms. Combined history took 5 ms in each of seven warm runs, with five results in both cases. These are integer milliseconds of scan time, excluding the 45 ms refresh coalescing delay. See docs/VERIFICATION.md for the two 60-second runs and frame-rate variance.
+
+## 0.2.3 · 15 December 2026
+
+9b32faf → c5839c5, Apple silicon, macOS 27.2.1, Xcode 27.1. See [workload and caveats](../docs/ENGINEERING-0.2.3.md).
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Recent model update after known write, median of ten, ms | 48.85 | 3.17 |
+| Encode 20 uniform 800 × 500 PNGs, ms | 35.60 | 34.52 |
+| Mixed directory, three warm batch medians, ms | 9.91 / 10.19 / 8.59 | 8.65 / 9.12 / 9.34 |
+| First launch sample, ms | 257.5 | 387.7 |
+| Three warm launches, ms | 137.1 / 123.2 / 129.7 | 123.7 / 129.3 / 126.5 |
+| Warm median resident size at 3 s, KiB | 78,352 | 78,480 |
+| Resident size at 13 s, first trial then repeat, KiB | 57,424 / 78,304 | 77,472 / 78,288 |
+| Repeat physical footprint, MB | 16 | 16 |
+
+Recent used Debug polling every 2 ms to compare the previous 45 ms debounce with immediate refresh in the same harness. The 93.5% reduction measures model publication only. Keep coalescing activation events. Directory batches used 15 optimized scans each with 1,500 unrelated files and two legacy captures. The scan ranges overlap. Treat PNG and scan differences as inconclusive.
+
+Release copies had isolated identities, ad hoc signatures, welcome skipped and a synthetic folder. Timing ends at the first run loop. No cold cache control. First launch took 130.2 ms longer once. Repeat with randomized fresh installations before attributing a regression. Warm medians differed by 3.2 ms. The initial 13 s RSS gap did not repeat. Process CPU time rose by at most 0.01 s between 3 and 13 s in these samples. This short check cannot establish leak freedom or energy cost. Profile longer Retina sessions, GPU and energy separately.

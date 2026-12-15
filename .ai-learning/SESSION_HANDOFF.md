@@ -16,3 +16,7 @@ Next: IMPROVEMENT_BACKLOG items 1–3. The new UI flows have only been verified 
 2026-12-15 cycle 3. 0.2.1 (4) built, signed and installed locally over 0.2.0. Rollback and preference export remain in ignored dist/rollback. Do not publish that directory. See docs/DESIGN_REVIEW.md and docs/VERIFICATION.md. Next check the system picker, audio sync and long recordings under load. Screen access was off during installed UI checks.
 
 2026-12-15 · 0.2.2 build 5 candidate 012f67d. See PRODUCT_EXCELLENCE.md for three checks, measurements and gaps. No rollback copies retained. The 0.2.1 release does not include selection export.
+
+## 0.2.3 (6) · 15 December 2026
+
+Local candidate c5839c5. [Engineering report](../docs/ENGINEERING-0.2.3.md) and [workspace review](REVIEW-0.2.3.md). No public release or system install this cycle. Next reproduce the first-launch delta, then test fresh consent, window focus and actual paste on a clean account. Preserve recovery files and never assume a crop removes a previously copied original.

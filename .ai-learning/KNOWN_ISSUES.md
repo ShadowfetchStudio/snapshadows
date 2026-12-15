@@ -10,3 +10,7 @@
 - Native resolution at 60 fps on a 5K/6K display (4096 × 2304 output) is untested here; it may exceed what the encoder sustains.
 - Shortcut editing is two pickers, not a key recorder; letters/numbers only, US key positions.
 - `default.profraw` can appear in the repo root after coverage runs (ignored by git).
+
+## 0.2.3
+
+A single first-launch sample was slower. See [repeat measurements](PERFORMANCE_BASELINE.md). Real VoiceOver, long audio recordings, mixed-scale displays, external receivers and Gatekeeper on a fresh Mac remain open. Automatic copying may already have placed a full image on the clipboard before cropping.

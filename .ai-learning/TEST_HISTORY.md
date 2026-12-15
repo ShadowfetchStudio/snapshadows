@@ -24,3 +24,7 @@ Not executed in cycle 2: any click-through of the running app UI (floating previ
 2026-12-15 cycle 3. Baseline 44 passed. Candidate 46 passed, 39 renders. Both probe runs fully decoded. See docs/VERIFICATION.md for timing, the low frame-rate run and limitations.
 
 2026-12-15 · 012f67d. 49 XCTest cases passed, 43 renders, five silent movie decodes and a two-session synthetic selection check. See PRODUCT_EXCELLENCE.md for limitations.
+
+## 0.2.3 (6)
+
+49 baseline tests passed, then 56 candidate tests passed. Six generated-window movies decoded. Compared a live 107 × 77 export pixel by pixel. Verified isolated installation, upgrade and signed ZIP extraction. [Details and limits](../docs/ENGINEERING-0.2.3.md).
