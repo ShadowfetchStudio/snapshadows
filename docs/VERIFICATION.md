@@ -7,22 +7,22 @@ The development machine ran macOS 27.2.1 on Apple silicon with Xcode 27.1, Swift
 - Debug XCTest completed with 28 tests and zero failures. Tests cover pixel geometry, preset bounds, single-session transitions, cancellation, permission denial, keyboard binding conflicts, PNG round trips, private clipboard writes, filename collisions, disk thresholds, invalid movies, callback ordering and bundle metadata.
 - Light and dark renders of both panel modes and all four settings sections were inspected. The interface test stores these as XCTest attachments. The README uses renders of the actual SwiftUI controls in their initial permission state.
 - The Release build contains arm64 and x86_64 slices. Local code-signature verification passed. Only Apple silicon was exercised.
-- The running app switched panel modes, opened settings, switched displays using Tab, and canceled active region selection and a ten-second countdown with Escape. The test destination remained empty after cancellation.
-- Automation timed out when interacting with the macOS window picker. Cancel from the app panel returned it to idle. The separate window capture below exercises the media backend using a known window ID.
+- The running app switched panel modes, opened settings, switched displays using Tab, and canceled active region selection and a ten-second countdown with Escape. The packaged app accepted ⌥⇧2, reported a 960 × 540 selection through accessibility, and reported 970 × 540 after an Option-Shift-Right resize. ⌥⇧0 canceled the session. The test destination remained empty after cancellation.
+- Automation timed out when interacting with the macOS window picker. Cancel from the app panel returned it to idle. The separate window capture below exercises the media backend using a known window ID. One automated recording-selection interaction also timed out. The stop shortcut returned the app to its ready state.
 
 ## Live capture
 
-Run `./scripts/check-capture.sh` in a logged-in graphical session. It builds a small, independent executable using the same screenshot, recording, geometry and storage code as the app. It uses its own moving test window with four colored markers. The optional region step uses a display filter that includes only that window. No system audio or microphone is enabled.
+Run `./scripts/check-capture.sh` in a logged-in graphical session. It builds a small, independent executable using the app’s coordinator, screenshot, recording, geometry and storage code. It injects a known test window in place of interactive selection and checks the phase order, duplicate starts, repeated stops, and return to idle. It uses its own moving test window with four colored markers. The optional region step uses a display filter that includes only that window. No system audio or microphone is enabled.
 
 The test produced a 1920 × 1080 PNG and a 300 × 188 PNG from a selection beginning 12 points from the upper-left corner. The two edges of the yellow marker were checked at 52 points from the crop origin. This catches missed offsets, a flipped Y axis, or scaling the entire image into the selection.
 
 | Preset | H.264 MOV dimensions | Duration | Nominal fps reported by AVFoundation | Bytes |
 | --- | --- | ---: | ---: | ---: |
-| 1080p | 1920 × 1080 | 5.023 s | 28.24 | 440,596 |
-| 720p | 1280 × 720 | 3.008 s | 27.08 | 118,575 |
-| 480p | 854 × 480 | 3.005 s | 27.39 | 79,343 |
+| 1080p | 1920 × 1080 | 5.030 s | 27.54 | 433,291 |
+| 720p | 1280 × 720 | 3.017 s | 27.82 | 118,973 |
+| 480p | 854 × 480 | 3.008 s | 26.45 | 77,256 |
 
-The recording output reported support for MPEG-4 and QuickTime. These checks used QuickTime only. Each movie had one H.264 video stream and no audio. FFprobe independently inspected the files and FFmpeg decoded each through its final frame without an error. The results describe these short runs, not a sustained frame-rate guarantee.
+The recording output reported support for MPEG-4 and QuickTime. These checks used QuickTime only. Each movie had one H.264 video stream and no audio. Across three short runs, all nine files had strictly increasing packet decode timestamps and decoded frame times. FFmpeg decoded them through the last frame while preserving the input time base. Long sessions still need measurement.
 
 ## Repeatable commands
 
@@ -33,11 +33,10 @@ codesign --verify --deep --strict --verbose=2 dist/SnapShadows.app
 ./scripts/check-capture.sh
 ```
 
-The capture script prints its run directory. If FFmpeg is installed, inspect each file using the actual path.
+The capture script prints its run directory. With a recent FFmpeg and FFprobe installed, use the optional verification script with that directory. It checks increasing timestamps and decodes the full video stream. Using the source time base prevents the null output from rounding distinct variable-rate frame timestamps to the same tick.
 
 ```sh
-ffprobe -v error -show_streams -show_format -of json "Recording.mov"
-ffmpeg -v error -xerror -i "Recording.mov" -map 0:v:0 -f null -
+./scripts/verify-movies.sh .build/Probe/Run-*/*.mov
 ```
 
 ## Open manual checks

@@ -28,6 +28,24 @@ private final class Pattern: NSView {
     }
 }
 
+/// Provide a fixed, process-owned target instead of presenting a system picker.
+/// All capture, progress, finalization and storage code still goes through the app.
+@MainActor
+private final class ProbeWindow: TargetSelecting {
+    private let source: SCWindow
+    init(_ source: SCWindow) { self.source = source }
+
+    func select(_ request: CaptureRequest) async throws -> ResolvedTarget {
+        guard request.target == .window, !request.video.expectsAudio,
+              source.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier else {
+            throw CaptureIssue.targetLost
+        }
+        return try ResolvedTarget(filter: SCContentFilter(desktopIndependentWindow: source))
+    }
+    func cancel() {}
+    func cleanUp() {}
+}
+
 @main
 @MainActor
 struct WindowProbe {
@@ -73,8 +91,8 @@ struct WindowProbe {
         let resolved = try ResolvedTarget(filter: SCContentFilter(desktopIndependentWindow: source))
         print("Source \(resolved.pixels). H.264 available: \(SCRecordingOutputConfiguration().availableVideoCodecTypes.contains(.h264))")
         print("Containers: \(SCRecordingOutputConfiguration().availableOutputFileTypes.map(\.rawValue))")
-        let shot = try await ScreenshotEngine().capture(resolved)
-        let still = try await store.savePNG(shot, in: folder)
+        let coordinator = CaptureCoordinator(permissions: Permissions(), selector: ProbeWindow(source), store: store)
+        let still = try await exercise(coordinator, mode: .screenshot, preset: .fullHD, folder: folder)
         print("PNG \(still.pixels), \(still.byteCount) bytes")
         guard still.pixels == resolved.pixels else { throw CaptureIssue.pngEncoding }
 
@@ -90,23 +108,54 @@ struct WindowProbe {
         defer { animation.cancel() }
 
         for preset in VideoPreset.allCases {
-            let session = DirectRecorder()
-            let partial = StagedFile(folder: folder, mode: .recording)
-            let options = RecordingOptions(preset: preset, systemAudio: false, microphone: false, cursor: false)
-            let info = try await session.record(target: resolved, options: options, file: partial) {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(preset == .fullHD ? 5 : 3))
-                    print("Live \(session.status.clock), \(session.status.bytes) bytes")
-                    session.stop()
-                    session.stop()
-                }
-            } finalizing: { warning in
-                if let warning { print("During finalization: \(warning)") }
-            }
-            let saved = try await store.finish(partial, movie: info)
+            let saved = try await exercise(coordinator, mode: .recording, preset: preset, folder: folder)
+            guard let info = saved.movie else { throw CaptureIssue.invalidMovie }
             print("MOV \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
             guard info.duration >= 1, info.audioTracks == 0 else { throw CaptureIssue.invalidMovie }
         }
+    }
+
+    private static func exercise(_ capture: CaptureCoordinator, mode: CaptureMode,
+                                 preset: VideoPreset, folder: URL) async throws -> CapturedMedia {
+        let options = RecordingOptions(preset: preset, systemAudio: false, microphone: false, cursor: false)
+        let request = CaptureRequest(mode: mode, target: .window, folder: folder, delay: .none,
+                                     video: options, copyPNG: false, preview: false)
+        var phases: [CapturePhase] = []
+        var stop: Task<Void, Never>?
+        defer {
+            stop?.cancel()
+            capture.changed = nil
+            capture.completed = nil
+        }
+        capture.changed = { [weak capture] in
+            guard let capture, phases.last != capture.phase else { return }
+            phases.append(capture.phase)
+            guard capture.phase == .recording else { return }
+            stop = Task { @MainActor in
+                do { try await Task.sleep(for: .seconds(preset == .fullHD ? 5 : 3)) } catch { return }
+                print("Live \(capture.progress.clock), \(capture.progress.bytes) bytes")
+                capture.stop()
+                capture.stop()
+            }
+        }
+        let saved: CapturedMedia = try await withCheckedThrowingContinuation { waiting in
+            capture.completed = { result, _, warning in
+                if let warning { print("During finalization: \(warning)") }
+                waiting.resume(with: result ?? .failure(CancellationError()))
+            }
+            guard capture.start(request) else {
+                waiting.resume(throwing: CaptureIssue.recording("The previous session did not return to idle."))
+                return
+            }
+            precondition(!capture.start(request), "A duplicate request was accepted.")
+        }
+        let expected: [CapturePhase] = mode == .screenshot
+            ? [.preparing, .selecting, .saving, .idle]
+            : [.preparing, .selecting, .starting, .recording, .finalizing, .idle]
+        guard phases == expected, capture.latest == saved else {
+            throw CaptureIssue.recording("Unexpected capture lifecycle: \(phases)")
+        }
+        return saved
     }
 
     /// Only include this process's test window. Do not fall back to an unfiltered display.
