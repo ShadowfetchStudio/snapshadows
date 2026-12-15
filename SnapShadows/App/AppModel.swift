@@ -10,6 +10,7 @@ protocol AppActions: AnyObject {
     func copy(_ media: CapturedMedia)
     func reveal(_ media: CapturedMedia)
     func save(_ media: CapturedMedia)
+    func reportCropFailure(_ error: Error)
     func trash(_ media: CapturedMedia)
     func openRecent(_ url: URL)
     func showAbout()
@@ -30,6 +31,7 @@ final class AppModel {
     var unfinished: [URL] = []
     /// The newest finished captures in the save folder, newest first.
     var recent: [URL] = []
+    @ObservationIgnored private var scannedFolder: URL?
     @ObservationIgnored private var scan: Task<Void, Never>?
 
     init(defaults: any PreferenceStore = UserDefaults.standard) {
@@ -42,18 +44,27 @@ final class AppModel {
     func refresh() {
         permissions.refresh()
         repeatable = selector.repeatableRegion
-        scanUnfinished()
+        refreshHistory(coalesce: true)
     }
 
     /// Lists leftovers away from the main actor. A capture in progress owns its own staged
     /// file, so the folder is only scanned while idle.
-    func scanUnfinished() {
+    func refreshHistory(coalesce: Bool = false) {
         guard capture.isIdle else { return }
         let folder = preferences.folder
+        if scannedFolder != folder {
+            // Do not show names from the old folder while waiting for the new volume.
+            scannedFolder = folder
+            recent = []
+            unfinished = []
+        }
         scan?.cancel()
         scan = Task { [weak self] in
-            // Showing the popover and becoming active often arrive together.
-            do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+            // Only activation events need coalescing. Do not delay a known file change.
+            if coalesce {
+                do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
             let worker = Task.detached(priority: .utility) { MediaStore.history(in: folder) }
             let (found, latest) = await withTaskCancellationHandler {
                 await worker.value
@@ -70,7 +81,7 @@ final class AppModel {
         actions?.dismissPanel()
         let existing = unfinished.filter { FileManager.default.fileExists(atPath: $0.path) }
         if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }
-        scanUnfinished()
+        refreshHistory()
     }
 
     func start(_ target: CaptureTarget, repeatLast: Bool = false) {

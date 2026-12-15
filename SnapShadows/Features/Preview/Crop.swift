@@ -35,6 +35,43 @@ struct CropRegion: Equatable, Sendable {
         return true
     }
 
+    func box(in canvas: CGSize) -> CGRect {
+        let frame = fitted(in: canvas)
+        let factor = frame.width / size.width
+        return CGRect(x: frame.minX + rect.minX * factor, y: frame.minY + rect.minY * factor,
+                      width: rect.width * factor, height: rect.height * factor)
+    }
+
+    /// Always derive the delta from the initial selection, even after crossing an edge.
+    func dragging(from start: CGPoint, to end: CGPoint, in canvas: CGSize) -> Self {
+        let box = box(in: canvas)
+        let factor = fitted(in: canvas).width / size.width
+        guard factor > 0 else { return self }
+        let delta = CGPoint(x: ((end.x - start.x) / factor).rounded(), y: ((end.y - start.y) / factor).rounded())
+        let bounds = CGRect(origin: .zero, size: size)
+        var result = self
+        if let handle = Self.handles(in: box).first(where: {
+            let anchor = $0.anchor(in: box)
+            return abs(anchor.x - start.x) <= 7 && abs(anchor.y - start.y) <= 7
+        }) {
+            let anchor = handle.anchor(in: rect)
+            let point = CGPoint(x: anchor.x + delta.x, y: anchor.y + delta.y)
+            let next = SelectionGeometry.resized(rect, handle: handle, to: point, within: bounds)
+            if !next.isEmpty { result.rect = next }
+        } else if box.contains(start) {
+            result.rect = SelectionGeometry.moved(rect, by: delta, within: bounds)
+        } else {
+            result.select(from: start, to: end, in: canvas)
+        }
+        return result
+    }
+
+    static func handles(in box: CGRect) -> [SelectionGeometry.Handle] {
+        if min(box.width, box.height) < 20 { return [] }
+        if min(box.width, box.height) < 44 { return [.topLeft, .topRight, .bottomLeft, .bottomRight] }
+        return SelectionGeometry.Handle.allCases
+    }
+
     mutating func adjust(dx: CGFloat, dy: CGFloat, resize: Bool) {
         if resize {
             rect.size.width = min(size.width - rect.minX, max(1, rect.width + dx))
@@ -57,12 +94,21 @@ struct CropExport: Transferable {
         DataRepresentation(exportedContentType: .png) { item in try await item.png() }
     }
 
+    private func selectedImage() throws -> CGImage {
+        guard image.width == Int(region.size.width), image.height == Int(region.size.height),
+              let cropped = image.cropping(to: region.rect) else { throw CocoaError(.fileWriteUnknown) }
+        return cropped
+    }
+
+    func save(in folder: URL) async throws -> CapturedMedia {
+        try await MediaStore().saveImage(selectedImage(), in: folder, naming: FileNaming("Crop {date} at {time}"))
+    }
+
     func png() async throws -> Data {
         try await Task.detached(priority: .userInitiated) {
             let data = NSMutableData()
-            guard image.width == Int(region.size.width), image.height == Int(region.size.height),
-                  let cropped = image.cropping(to: region.rect),
-                  let output = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+            let cropped = try selectedImage()
+            guard let output = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
             else { throw CocoaError(.fileWriteUnknown) }
             CGImageDestinationAddImage(output, cropped, nil)
             guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
@@ -81,6 +127,71 @@ struct CropExport: Transferable {
     }
 }
 
+/// A flipped local view keeps the original drag anchor across SwiftUI updates.
+/// Commit the release position too, even if the system coalesced interim events.
+struct CropPointer: NSViewRepresentable {
+    let image: CGImage
+    @Binding var selection: CropRegion?
+
+    func makeNSView(context: Context) -> Canvas { Canvas(self) }
+
+    func updateNSView(_ view: Canvas, context: Context) {
+        view.input = self
+        view.window?.invalidateCursorRects(for: view)
+    }
+
+    final class Canvas: NSView {
+        var input: CropPointer
+        private var start: (point: CGPoint, selection: CropRegion?)?
+
+        init(_ input: CropPointer) {
+            self.input = input
+            super.init(frame: .zero)
+            setAccessibilityElement(false)
+        }
+
+        required init?(coder: NSCoder) { nil }
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .crosshair)
+            guard let region = input.selection else { return }
+            let box = region.box(in: bounds.size)
+            addCursorRect(box, cursor: .openHand)
+            for handle in CropRegion.handles(in: box) {
+                let point = handle.anchor(in: box)
+                let cursor: NSCursor = switch handle {
+                case .left, .right: .resizeLeftRight
+                case .top, .bottom: .resizeUpDown
+                default: .crosshair
+                }
+                addCursorRect(CGRect(x: point.x - 7, y: point.y - 7, width: 14, height: 14), cursor: cursor)
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            start = (convert(event.locationInWindow, from: nil), input.selection)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start else { return }
+            let end = convert(event.locationInWindow, from: nil)
+            if let origin = start.selection {
+                input.selection = origin.dragging(from: start.point, to: end, in: bounds.size)
+            } else {
+                var next = CropRegion(image: input.image)
+                if next.select(from: start.point, to: end, in: bounds.size) { input.selection = next }
+            }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            mouseDragged(with: event)
+            start = nil
+        }
+    }
+}
+
 struct CropCanvas: View {
     let image: CGImage
     @Binding var selection: CropRegion?
@@ -90,10 +201,7 @@ struct CropCanvas: View {
         GeometryReader { geometry in
             let region = selection ?? CropRegion(image: image)
             let frame = region.fitted(in: geometry.size)
-            let factor = frame.width / region.size.width
-            let box = CGRect(x: frame.minX + region.rect.minX * factor,
-                             y: frame.minY + region.rect.minY * factor,
-                             width: region.rect.width * factor, height: region.rect.height * factor)
+            let box = region.box(in: geometry.size)
             ZStack(alignment: .topLeading) {
                 Image(decorative: image, scale: 1).resizable()
                     .frame(width: frame.width, height: frame.height)
@@ -105,16 +213,17 @@ struct CropCanvas: View {
                     }.fill(.black.opacity(0.55), style: FillStyle(eoFill: true))
                     Path(box).stroke(.black, lineWidth: 3)
                     Path(box).stroke(.white, lineWidth: 1.5)
+                    ForEach(CropRegion.handles(in: box), id: \.self) { handle in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(.white)
+                            .overlay(RoundedRectangle(cornerRadius: 2).stroke(.black.opacity(0.75)))
+                            .frame(width: 8, height: 8)
+                            .position(handle.anchor(in: box))
+                    }
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1).onChanged { value in
-                var next = region
-                if next.select(from: value.startLocation, to: value.location, in: geometry.size) {
-                    selection = next
-                }
-            })
+            .overlay { CropPointer(image: image, selection: $selection) }
         }
         .padding(22)
         .focusable(selection != nil)
@@ -136,39 +245,113 @@ struct CropCanvas: View {
         } ?? "")
         .accessibilityHint(selection == nil ? "Press Command K to crop." :
             "Arrows move. Option and arrows resize. Shift changes ten pixels at a time.")
-        .help(selection == nil ? "Drag to crop or press ⌘K" : "Drag a new selection or use arrow keys to adjust")
+        .help(selection == nil ? "Drag to crop or press ⌘K" : "Drag inside to move, outside to redraw, or use the handles to resize")
+    }
+}
+
+private struct CropActionStyle: LabelStyle {
+    let compact: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if compact {
+            Label(configuration).labelStyle(.iconOnly)
+        } else {
+            Label(configuration).labelStyle(.titleAndIcon)
+        }
     }
 }
 
 struct CropControls: View {
     let image: CGImage
-    let region: CropRegion
+    @Binding var selection: CropRegion?
+    private var region: CropRegion { selection ?? CropRegion(image: image) }
+    @State private var compact = true
+    let model: AppModel
     let cancel: () -> Void
     @State private var copying: Task<Void, Never>?
-    @State private var copied = false
+    @State private var message: String?
+    @State private var saving = false
+    @State private var saved: (CropRegion, CapturedMedia)?
     @State private var failed = false
 
     var body: some View {
-        let export = CropExport(image: image, region: region)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(copied ? "Copied · \(region.dimensions)" : region.dimensions)
-                    .font(.callout.weight(.medium).monospacedDigit())
-                Text("Drag to select · Arrows move · ⌥ arrows resize")
+                Text(region.dimensions).font(.callout.weight(.medium).monospacedDigit())
+                Text(message ?? detail)
                     .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(message ?? detail)
             }
+            .accessibilityElement(children: .combine)
+            .frame(minWidth: 155, alignment: .leading)
             Spacer(minLength: 0)
-            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-            ShareLink(item: export, preview: SharePreview("Cropped screenshot")) {
+            // One live button set. Hidden layout alternatives can retain old key equivalents.
+            actions.labelStyle(CropActionStyle(compact: compact))
+                .layoutPriority(1)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 640 } action: { compact = $0 }
+        .onChange(of: region) {
+            copying?.cancel()
+            message = nil
+        }
+        .onDisappear { copying?.cancel() }
+        .alert("Couldn’t copy the crop", isPresented: $failed) {
+            Button("OK") {}
+        } message: { Text("Your original is unchanged. Try a smaller selection.") }
+    }
+
+    private var detail: String {
+        if saving { return "Saving PNG…" }
+        if let saved, saved.0 == region { return "Saved · " + saved.1.name }
+        return "Drag inside to move · Outside to redraw"
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button("Done", action: cancel).keyboardShortcut(.cancelAction)
+                .disabled(saving)
+                .help("Return to the original without changing it (Esc)")
+            if let saved, saved.0 == region {
+                Button { model.actions?.reveal(saved.1) } label: {
+                    Label("Show in Finder", systemImage: "folder")
+                }
+                .help("Show \(saved.1.name) in Finder")
+                .keyboardShortcut("r")
+            } else {
+                Button {
+                    guard !saving, let selection else { return }
+                    let export = CropExport(image: image, region: selection)
+                    saving = true
+                    message = nil
+                    let folder = model.preferences.folder
+                    Task {
+                        defer { saving = false }
+                        do {
+                            let result = try await export.save(in: folder)
+                            saved = (export.region, result)
+                            model.refreshHistory()
+                        } catch { model.actions?.reportCropFailure(error) }
+                    }
+                } label: { Label("Save Crop", systemImage: "square.and.arrow.down") }
+                .help("Save a separate PNG in \(model.preferences.folder.lastPathComponent) (⌘S)")
+                .keyboardShortcut("s")
+                .disabled(saving)
+            }
+            ShareLink(item: CropExport(image: image, region: region), preview: SharePreview("Cropped screenshot")) {
                 Label("Share Crop", systemImage: "square.and.arrow.up")
-            }.help("Share just the selected pixels as PNG")
+            }
+            .id(region.rect)
+            .help("Share just the selected pixels as PNG")
             Button("Copy Crop") {
+                guard let selection else { return }
+                let export = CropExport(image: image, region: selection)
                 copying = Task {
                     defer { copying = nil }
                     do {
                         try await export.copy(to: .general)
-                        copied = true
+                        message = "Copied selection"
                     } catch is CancellationError {
+                        if !Task.isCancelled { message = "Clipboard changed · Copy again" }
                     } catch { failed = true }
                 }
             }
@@ -176,13 +359,6 @@ struct CropControls: View {
             .buttonStyle(.borderedProminent)
             .disabled(copying != nil)
         }
-        .onChange(of: region) {
-            copying?.cancel()
-            copied = false
-        }
-        .onDisappear { copying?.cancel() }
-        .alert("Couldn’t copy the crop", isPresented: $failed) {
-            Button("OK") {}
-        } message: { Text("Your original is unchanged. Try a smaller selection.") }
+        .fixedSize()
     }
 }

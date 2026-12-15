@@ -330,3 +330,73 @@ final class CaptureIntegrityTests: XCTestCase {
         }
     }
 }
+
+final class PreviewWorkflowTests: XCTestCase {
+    func testCropMovesResizesFlipsAndRedrawsWithoutDrift() throws {
+        let region = CropRegion(image: try solidImage(width: 200, height: 100))
+        let canvas = CGSize(width: 400, height: 400)
+        XCTAssertEqual(region.box(in: canvas), CGRect(x: 100, y: 150, width: 200, height: 100))
+        let moved = region.dragging(from: CGPoint(x: 200, y: 200), to: CGPoint(x: 999, y: 0), in: canvas)
+        XCTAssertEqual(moved.rect, CGRect(x: 100, y: 0, width: 100, height: 50))
+        let resized = region.dragging(from: CGPoint(x: 100, y: 150), to: CGPoint(x: 60, y: 120), in: canvas)
+        XCTAssertEqual(resized.rect, CGRect(x: 30, y: 10, width: 120, height: 65))
+        let flipped = region.dragging(from: CGPoint(x: 300, y: 200), to: CGPoint(x: 80, y: 210), in: canvas)
+        XCTAssertEqual(flipped.rect, CGRect(x: 40, y: 25, width: 10, height: 50))
+        let drawn = region.dragging(from: CGPoint(x: 40, y: 120), to: CGPoint(x: 240, y: 310), in: canvas)
+        XCTAssertEqual(drawn.rect, CGRect(x: 20, y: 10, width: 100, height: 90))
+        for handle in SelectionGeometry.Handle.allCases {
+            let point = handle.anchor(in: region.box(in: canvas))
+            XCTAssertEqual(region.dragging(from: point, to: point, in: canvas), region)
+        }
+    }
+
+    func testRepeatedCropSavesRemainDistinctAndReadable() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try solidImage(width: 1600, height: 1000)
+        let crop = CropExport(image: image, region: CropRegion(image: image))
+        var urls = Set<URL>()
+        for _ in 0..<20 {
+            let saved = try await crop.save(in: folder)
+            let loaded = try await MediaInfo.load(saved.url)
+            XCTAssertEqual(loaded.pixels, PixelSize(width: 800, height: 500))
+            XCTAssertTrue(urls.insert(saved.url).inserted)
+            XCTAssertTrue(CaptureTag.isMarked(saved.url))
+        }
+        XCTAssertEqual(MediaStore.history(in: folder, limit: 30).recent.count, 20)
+        XCTAssertTrue(MediaStore.unfinishedFiles(in: folder).isEmpty)
+        do {
+            _ = try await crop.save(in: folder.appendingPathComponent("absent"))
+            XCTFail("Must not silently save to a fallback location")
+        } catch { XCTAssertEqual(error as? CaptureIssue, .notWritable) }
+    }
+
+    @MainActor
+    func testMalformedFolderAndOldHistoryDoNotLeakIntoNewFolder() throws {
+        let store = MemoryPreferences()
+        store.set(Data(#"{"folder":"https://example.invalid/path","delay":3}"#.utf8), forKey: "capturePreferences.v1")
+        let model = AppModel(defaults: store)
+        XCTAssertNil(model.preferences.values.folder)
+        XCTAssertEqual(model.preferences.values.delay, .three)
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        model.refreshHistory()
+        model.recent = [folder.appendingPathComponent("old.png")]
+        model.unfinished = [folder.appendingPathComponent("old.partial.mov")]
+        model.preferences.values.folder = folder
+        model.refreshHistory()
+        XCTAssertTrue(model.recent.isEmpty)
+        XCTAssertTrue(model.unfinished.isEmpty)
+    }
+
+    func testRejectsInvalidRecentFiles() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bad = folder.appendingPathComponent("broken.png")
+        try Data("not an image".utf8).write(to: bad)
+        for url in [folder, bad, try XCTUnwrap(URL(string: "https://example.invalid/file.png"))] {
+            do { _ = try await MediaInfo.load(url); XCTFail("Invalid file accepted") }
+            catch { XCTAssertTrue(error is CocoaError) }
+        }
+    }
+}

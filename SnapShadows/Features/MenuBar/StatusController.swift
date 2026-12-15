@@ -89,10 +89,14 @@ final class StatusController: NSObject {
         if popover.isShown { popover.contentSize = hosting.view.fittingSize }
     }
 
-    func confirm(_ title: String) {
+    func confirm(_ title: String) { feedback(title, symbol: "checkmark.circle.fill") }
+
+    func inform(_ title: String) { feedback(title, symbol: "info.circle") }
+
+    private func feedback(_ title: String, symbol: String) {
         guard model.capture.isIdle else { return }
         confirmation?.cancel()
-        item.button?.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: title)
+        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         item.button?.toolTip = title
         item.button?.setAccessibilityLabel(title)
         confirmation = Task { [weak self] in

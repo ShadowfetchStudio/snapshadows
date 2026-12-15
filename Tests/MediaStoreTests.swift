@@ -26,7 +26,7 @@ final class MediaStoreTests: XCTestCase {
         }
         for index in 0..<100 {
             model.preferences.values.folder = index.isMultiple(of: 2) ? root : current
-            model.scanUnfinished()
+            model.refreshHistory(coalesce: true)
             await Task.yield()
         }
         for _ in 0..<100 where model.recent.isEmpty {
@@ -34,6 +34,36 @@ final class MediaStoreTests: XCTestCase {
         }
         XCTAssertEqual(model.recent.map(\.lastPathComponent), [filename])
         XCTAssertEqual(model.recent.first?.deletingLastPathComponent().lastPathComponent, "Current")
+    }
+
+    @MainActor
+    func testRecentLatencyAfterPublication() async throws {
+        for coalesce in [true, false] {
+            try await measureHistory(coalesce: coalesce)
+        }
+    }
+
+    @MainActor
+    private func measureHistory(coalesce: Bool) async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = AppModel(defaults: MemoryPreferences())
+        model.preferences.values.folder = folder
+        var samples: [Double] = []
+        for index in 0..<10 {
+            let file = folder.appendingPathComponent("Screenshot 2026-12-15 at 00.00.0\(index).png")
+            try Data([1]).write(to: file)
+            let start = DispatchTime.now().uptimeNanoseconds
+            model.refreshHistory(coalesce: coalesce)
+            for _ in 0..<500 {
+                if model.recent.contains(where: { $0.lastPathComponent == file.lastPathComponent }) { break }
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            XCTAssertTrue(model.recent.contains(where: { $0.lastPathComponent == file.lastPathComponent }))
+            samples.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+        }
+        samples.sort()
+        print("Publication to Recent, coalesced=\(coalesce), median ms", (samples[4] + samples[5]) / 2)
     }
 
     func testDiskThresholdsAndUnknownCapacity() throws {

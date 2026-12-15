@@ -88,7 +88,15 @@ enum ImageFile {
 enum MediaInfo {
     /// Reads size and duration for a file chosen from Recent Captures.
     static func load(_ url: URL) async throws -> CapturedMedia {
-        let bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        let bytes = try await Task.detached(priority: .userInitiated) {
+            guard url.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true, let size = values.fileSize, size > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return Int64(size)
+        }.value
+        try Task.checkCancellation()
         if url.pathExtension.lowercased() == "mov" {
             let asset = AVURLAsset(url: url)
             let duration = try await asset.load(.duration).seconds
@@ -104,6 +112,8 @@ enum MediaInfo {
         }
         let pixels = try await Task.detached(priority: .userInitiated) { () -> PixelSize in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  ImageFile.isReadable(CGImageSourceGetType(source) as String?),
+                  CGImageSourceGetStatus(source) == .statusComplete,
                   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                   let width = properties[kCGImagePropertyPixelWidth] as? Int,
                   let height = properties[kCGImagePropertyPixelHeight] as? Int else {
@@ -212,8 +222,8 @@ struct MediaPreview: View {
             .clipped()
             Divider()
             Group {
-                if let image, let crop {
-                    CropControls(image: image, region: crop) { self.crop = nil }
+                if let image, crop != nil {
+                    CropControls(image: image, selection: $crop, model: model) { self.crop = nil }
                 } else {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {

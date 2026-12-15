@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     private var settings: SettingsWindow?
     private let preview = PreviewWindow()
     private let quickPreview = QuickPreview()
+    private var openingRecent: Task<Void, Never>?
     private var quitPending = false
     private var poweringOff = false
     private let recentMenu = NSMenu(title: "Open Recent")
@@ -79,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     private func didChangeCapture() {
         if model.capture.phase == .preparing {
             status?.dismiss()
+            openingRecent?.cancel()
+            openingRecent = nil
             settings?.hide()
             preview.close()
             quickPreview.close(animated: false)
@@ -97,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             }
             return
         }
-        model.scanUnfinished()
+        model.refreshHistory()
         guard let result else { return }
         switch result {
         case .failure(let error): report(error)
@@ -105,17 +108,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 var copied = false
+                var skipped = false
                 if request.copiesImage && media.isImage {
                     do { try await ImageFile.copy(media.url); copied = true }
                     catch is CancellationError {
-                        // A newer clipboard action won. The original is still available in the panel.
+                        skipped = true
                     } catch {
                         self.report(error, title: media.isSaved ? "Saved, but couldn’t copy the image"
                                                                 : "Couldn’t copy the screenshot")
                     }
                 }
                 guard self.model.capture.isIdle, self.model.capture.latest == media else { return }
-                self.status?.confirm(Self.confirmation(media, copied: copied))
+                if skipped {
+                    self.status?.inform("Newer clipboard contents kept. Open the panel to copy this screenshot.")
+                } else {
+                    self.status?.confirm(Self.confirmation(media, copied: copied))
+                }
                 switch request.preview {
                 case .floating: self.quickPreview.show(media, model: self.model, copied: copied)
                 case .window: self.preview.open(media, model: self.model, copied: copied)
@@ -173,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     }
 
     func openPreview(_ media: CapturedMedia) {
+        openingRecent?.cancel()
+        openingRecent = nil
         dismissPanel()
         quickPreview.close(animated: false)
         guard checkExists(media) else { return }
@@ -181,12 +191,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
 
     func openRecent(_ url: URL) {
         dismissPanel()
-        Task { @MainActor in
-            do { openPreview(try await MediaInfo.load(url)) }
-            catch {
+        openingRecent?.cancel()
+        openingRecent = Task { @MainActor in
+            do {
+                let media = try await MediaInfo.load(url)
+                guard !Task.isCancelled, model.capture.isIdle else { return }
+                openPreview(media)
+            } catch {
+                guard !Task.isCancelled, model.capture.isIdle else { return }
                 notice("Can’t open the capture",
                        text: "“\(url.lastPathComponent)” may have moved or be damaged. Open the capture folder to look for it.")
-                model.scanUnfinished()
+                model.refreshHistory()
             }
         }
     }
@@ -202,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
                 quickPreview.replace(media.url, with: saved)
                 preview.replace(media.url, with: saved, model: model)
                 status?.confirm("Screenshot saved")
-                model.scanUnfinished()
+                model.refreshHistory()
             } catch { report(error, title: "Couldn’t save the screenshot") }
         }
     }
@@ -220,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
                 if quickPreview.media?.url == media.url { quickPreview.close() }
                 preview.closeIfShowing(media.url)
                 status?.confirm("Moved to Trash")
-                model.scanUnfinished()
+                model.refreshHistory()
             } catch {
                 notice("Couldn’t move the capture to the Trash",
                        text: "Check that you can change files in \(media.url.deletingLastPathComponent().lastPathComponent), then try again in Finder.")
@@ -261,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
                 try await ImageFile.copy(media.url)
                 status?.confirm("Screenshot copied")
             } catch is CancellationError {
-                status?.confirm("Clipboard changed · copy skipped")
+                status?.inform("Clipboard changed · copy skipped")
             } catch { report(error, title: "Couldn’t copy the screenshot") }
         }
     }
@@ -278,6 +293,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         alert.messageText = title
         alert.informativeText = text
         alert.runModal()
+    }
+
+    func reportCropFailure(_ error: Error) {
+        report(error, title: "Couldn’t save the crop")
     }
 
     private func report(_ error: Error, title: String = "Capture couldn’t finish") {

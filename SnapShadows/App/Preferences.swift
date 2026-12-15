@@ -23,7 +23,9 @@ final class Preferences {
         /// Every key is optional so that adding a setting never resets the others.
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
-            folder = try? values.decodeIfPresent(URL.self, forKey: .folder)
+            if let location = try? values.decodeIfPresent(URL.self, forKey: .folder), location.isFileURL {
+                folder = location
+            }
             delay = (try? values.decodeIfPresent(CaptureDelay.self, forKey: .delay)) ?? .none
             video = (try? values.decodeIfPresent(RecordingOptions.self, forKey: .video)) ?? RecordingOptions()
             if let after = try? values.decodeIfPresent(AfterCapture.self, forKey: .afterCapture) {

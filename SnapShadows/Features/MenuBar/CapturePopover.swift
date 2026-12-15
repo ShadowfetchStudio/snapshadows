@@ -16,7 +16,7 @@ struct CapturePopover: View {
             }
         }
         .frame(width: 358)
-        .onChange(of: model.preferences.folder) { model.scanUnfinished() }
+        .onChange(of: model.preferences.folder) { model.refreshHistory() }
         .fixedSize(horizontal: false, vertical: true)
         .onExitCommand {
             if model.capture.phase.isCancellable { model.capture.cancel() }
