@@ -48,6 +48,20 @@ final class InterfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testLongDestinationsAndClipboardOnly() async throws {
+        let model = AppModel(defaults: MemoryPreferences())
+        model.preferences.values.folder = URL(fileURLWithPath: "/Example/Client delivery and approved screenshots")
+        model.preferences.values.delay = .ten
+        for action in [AfterCapture.saveAndCopy, .copyOnly] {
+            model.preferences.values.afterCapture = action
+            let size = try await render(CapturePopover(model: model), appearance: .darkAqua, theme: .dark,
+                                        name: "destination-\(action.rawValue).png")
+            XCTAssertEqual(size.width, 358, accuracy: 1)
+            XCTAssertLessThan(size.height, 420)
+        }
+    }
+
+    @MainActor
     func testQuickPreviewCardInAllAppearances() async throws {
         let folder = try TestFolder.make()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -76,6 +90,13 @@ final class InterfaceTests: XCTestCase {
             let card = QuickPreviewCard(state: state, model: model, media: media, close: {}).padding(8)
                 .environment(\.prefersMaterialBackground, true)
             _ = try await render(card, appearance: appearance, theme: theme, name: "quick-preview-material-\(suffix).png")
+        }
+        for width in [578, 920] {
+            let preview = MediaPreview(model: model, media: media, player: nil, copied: true)
+                .frame(width: CGFloat(width), height: 420)
+            let size = try await render(preview, appearance: .darkAqua, theme: .dark,
+                                        name: "preview-width-\(width).png", settle: .milliseconds(300))
+            XCTAssertEqual(size.width, CGFloat(width))
         }
         state.confirmingDelete = true
         _ = try await render(QuickPreviewCard(state: state, model: model, media: media, close: {}).padding(8),
@@ -165,11 +186,6 @@ final class InterfaceTests: XCTestCase {
         attachment.name = file
         attachment.lifetime = .keepAlways
         add(attachment)
-        if let directory = ProcessInfo.processInfo.environment["SNAP_RENDER_DIR"], !directory.isEmpty {
-            let folder = URL(fileURLWithPath: directory, isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try png.write(to: folder.appendingPathComponent(file))
-        }
         return size
     }
 }

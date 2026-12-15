@@ -13,6 +13,29 @@ enum TestFolder {
 }
 
 final class MediaStoreTests: XCTestCase {
+    @MainActor
+    func testRapidRefreshKeepsOnlyCurrentFolder() async throws {
+        let root = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(defaults: MemoryPreferences())
+        let current = root.appendingPathComponent("Current", isDirectory: true)
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        let filename = "Screenshot 2026-12-15 at 03.04.05.png"
+        for folder in [root, current] {
+            try Data().write(to: folder.appendingPathComponent(filename))
+        }
+        for index in 0..<100 {
+            model.preferences.values.folder = index.isMultiple(of: 2) ? root : current
+            model.scanUnfinished()
+            await Task.yield()
+        }
+        for _ in 0..<100 where model.recent.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.recent.map(\.lastPathComponent), [filename])
+        XCTAssertEqual(model.recent.first?.deletingLastPathComponent().lastPathComponent, "Current")
+    }
+
     func testDiskThresholdsAndUnknownCapacity() throws {
         let policy = DiskPolicy(beginBytes: 100, stopBytes: 25)
         XCTAssertNoThrow(try policy.check(100, starting: true))
