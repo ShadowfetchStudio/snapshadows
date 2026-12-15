@@ -18,7 +18,9 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
   </picture>
 </p>
 
-**Developer preview 0.2 · macOS 15 or later.** Recording is experimental. Silent recordings up to one minute (1080p, 30 and 60 fps) have been tested on Apple silicon. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) for coverage and open checks.
+**Developer preview 0.2.1 · macOS 15 or later.** Recording is experimental. Silent 1080p tests on Apple silicon covered one minute at the 30 fps setting and five seconds at the 60 fps setting. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) for coverage and open checks.
+
+[Download 0.2.1](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.2.1) · [Before and after](docs/DESIGN_REVIEW.md)
 
 ## Build and run
 
@@ -48,7 +50,7 @@ On first launch the panel explains screen access. Click **Allow…** and macOS a
 1. Choose **Screenshot**, then select **No delay** or a 3, 5, or 10 second timer. The countdown starts after you confirm the target.
 2. Choose what to capture. For a window, use the macOS picker. For a display, click the screen you want.
 3. For a region, drag to select, then move or resize the outline. Press **Return** to confirm or **Escape** to cancel. **Space** creates a centered selection. Use the arrow keys to move it, **Option** with arrows to resize, and **Shift** for larger steps. **Tab** changes displays.
-4. A floating preview appears in the corner: **Copy**, **Show in Finder** (or **Save** for a clipboard-only shot), **Move to Trash**, or drag it into another app. Click it to open the full preview window. It hides by itself after a few seconds unless the pointer is over it; Escape or the close button dismisses it.
+4. A floating preview appears in the corner: **Copy**, **Show in Finder** (or **Save** for a clipboard-only shot), **Move to Trash**, or drag it into another app. Click it to open the full preview window. It hides by itself after a few seconds unless you hover, focus a control or confirm a Trash action; Escape or the close button dismisses it.
 
 Choose what happens after a screenshot in the panel or **Settings → General**: **Save**, **Save + Copy**, or **Clipboard** only. Clipboard-only shots are not written to your folder until you click **Save**. Recordings are always saved.
 
@@ -93,11 +95,11 @@ While SnapShadows is active (panel, settings or preview open):
 
 - The macOS picker chooses one window. Display and region capture request screen access. To review it, go to **System Settings → Privacy & Security → Screen & System Audio Recording**. Reopen the app if macOS requests it.
 - Microphone access is requested only for a recording with **Mic** enabled. Review access in **Settings → Privacy**.
-- Captures remain local unless you share them or choose a folder synchronized by another service. Recent captures are read from the save folder; there is no capture database. Saved files carry one extended attribute (`studio.shadowfetch.snapshadows.capture`) so they can be listed. Clipboard-only screenshots live in the system temporary folder until you save them. Move to Trash always uses the Finder Trash, so you can put a file back.
+- Captures remain local unless you share them or choose a folder synchronized by another service. Recent captures are read from the save folder; there is no capture database. Saved files carry one extended attribute (`studio.shadowfetch.snapshadows.capture`) so they can be listed. Clipboard-only screenshots use a temporary file on disk. Save moves the file to your folder. Otherwise it can remain until macOS clears it. Move to Trash always uses the Finder Trash, so you can put a file back.
 
 ## Development
 
-Run `./scripts/test.sh` for XCTest. Add `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to write the interface renders (light, dark, Increase Contrast) as PNG files. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled at every resolution, 30 and 60 fps, and prints the measured output; set `PROBE_LONG_SECONDS=60` to add a longer 1080p run. Test media stays under `.build/Probe` unless an output directory is supplied. Set `SNAPSHADOWS_LAUNCH_LOG=1` to print launch timing to standard error.
+Run `./scripts/test.sh` for XCTest. Add `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to export the interface renders from XCTest attachments with Python 3 and Xcode’s xcresulttool (light, dark, Increase Contrast) as PNG files. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled at every resolution, 30 and 60 fps, and prints the measured output; set `PROBE_LONG_SECONDS=60` to add a longer 1080p run. Test media stays under `.build/Probe` unless an output directory is supplied. Set `SNAPSHADOWS_LAUNCH_LOG=1` to print launch timing to standard error.
 
 Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause and replay are outside this preview.
 

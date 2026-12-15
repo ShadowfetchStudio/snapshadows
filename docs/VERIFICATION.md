@@ -1,5 +1,21 @@
 # Verification
 
+## 0.2.1 build 4 · 2026-12-15
+
+On Apple silicon with Xcode 27.1, the afb3c94 baseline passed 44 tests in 6.98 s. The candidate passed 46 tests in 8.06 s including 100 rapid folder changes, upgrade preferences, accessibility labels, and 39 PNG attachments. Direct PNG writes to this external volume blocked the test host. The test script now exports attachments after XCTest exits. A first refresh assertion compared absolute temporary paths. The passing test verifies the file and its parent folder instead.
+
+Run the following from the project root.
+
+```sh
+TEST_RUNNER_SNAP_RENDER_DIR="$PWD/.build/Renders" ./scripts/test.sh
+./scripts/build.sh
+PROBE_LONG_SECONDS=60 ./scripts/check-capture.sh
+```
+
+Run scripts/verify-movies.sh with the generated MOV paths. Both runs produced a 1920 × 1080 PNG, a 300 × 188 verified crop and six silent movies. All 12 decoded with increasing timestamps. The first 60.013 s movie averaged 11.16 fps during concurrent work. The same probe repeated at 29.07 fps over 60.010 s. The cause of the first drop is unconfirmed. Repeat short runs measured 29.12 fps at 1080p, 29.04 at 720p, 29.28 at 480p and Native, and 53.84 at the 1080p60 setting. Frame rate is variable.
+
+The universal Release package passed strict signature, ZIP checksum and extracted executable comparisons. Installed over 0.2.0 after backup and checked both modes, General and Shortcuts in the running app. Screen access remained ungranted. The probe exercises the shared media pipeline in a separate process. Live end-to-end recording from the installed app, audio sync, long sessions, VoiceOver, Intel and mixed-scale hardware remain unverified. Apple Development signed, without notarization. See the [interface review](DESIGN_REVIEW.md).
+
 ## Development run
 
 The development machine ran macOS 27.2.1 on Apple silicon with Xcode 27.1, Swift 6.4 and the macOS 27.0 SDK. The project targets macOS 15.0. Two displays reported 1920 × 1080 points at 1× scale.

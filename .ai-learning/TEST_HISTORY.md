@@ -20,3 +20,5 @@ Not executed: sleep/wake during recording (needed to confirm the watchdog clock 
 | 2026-12-15 | cycle 2 | install.sh with INSTALL_DIR in scratch | fresh install, re-install swap (no `.previous` left), refusal while a process runs from the path, `--force`; signed Apple Development, team MJ53Q33F9P, hardened runtime |
 
 Not executed in cycle 2: any click-through of the running app UI (floating preview, menus, settings), permission denial on a fresh account, audio, sleep/wake, long (>1 min) recording, Retina hardware.
+
+2026-12-15 cycle 3. Baseline 44 passed. Candidate 46 passed, 39 renders. Both probe runs fully decoded. See docs/VERIFICATION.md for timing, the low frame-rate run and limitations.

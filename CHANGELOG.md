@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-15
+
+- Choose Region, Window or Entire Display from a shorter menu with native timer, save and folder controls.
+- Review captures with labeled actions, video poster frames and a toolbar that adapts to the window width.
+- Cancel a Trash confirmation safely. Return no longer accepts it by default.
+- See when clipboard-only captures use temporary storage. Read keyboard shortcuts by action, modifiers and key.
+- Reduce repeated folder scans and improve the visibility of selection and countdown controls.
+
 ## 0.2.0 — 2026-12-15
 
 **Review and keep captures faster**

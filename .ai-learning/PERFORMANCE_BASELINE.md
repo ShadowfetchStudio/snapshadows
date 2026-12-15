@@ -38,3 +38,7 @@ Same method as the cycle 2 baseline above.
 | phys_footprint | 16 MB | 16 MB |
 
 No regression. The launch difference is within the run-to-run spread on a shared machine (other agents were building), so treat it as "unchanged", not as a speed-up. Live probe numbers are in docs/VERIFICATION.md ("Cycle 2 live capture"): 1080p30 29.3 fps, 1080p60 54.2 fps, one minute at 1080p30 29.0 fps.
+
+## Cycle 3 · 0.2.1
+
+Optimized Swift harness, 1,500 unrelated PNG filenames and five legacy captures in a temporary folder. Discarded the first run. Baseline two listings took 7, 6, 7, 7, 7, 6, 7 ms. Combined history took 5 ms in each of seven warm runs, with five results in both cases. These are integer milliseconds of scan time, excluding the 45 ms refresh coalescing delay. See docs/VERIFICATION.md for the two 60-second runs and frame-rate variance.
