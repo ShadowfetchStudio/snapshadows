@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The project builds against the macOS 26+ SDK (Liquid Glass) and is developed with
+    # Xcode 27.1. The xcode-27 image is the newest hosted macOS runner with that Xcode.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      # Same entry point as local development: XCTest in Debug.
+      - name: Test
+        run: ./scripts/test.sh
+
+      # Release build; the project sets SWIFT_TREAT_WARNINGS_AS_ERRORS, so any warning fails here.
+      # Signs ad hoc (CODE_SIGN_IDENTITY "-"); no certificates or secrets are used.
+      - name: Release build (warnings are errors)
+        run: ./scripts/build.sh
