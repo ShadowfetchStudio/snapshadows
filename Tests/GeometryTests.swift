@@ -79,4 +79,22 @@ final class GeometryTests: XCTestCase {
                                                      to: handle.anchor(in: selection), within: bounds), selection)
         }
     }
+
+    /// A drag that crosses from a Retina laptop onto a 1x external display keeps only the part on
+    /// the display it started on, aligned to that display's own pixel grid.
+    func testMixedScaleDisplaysCropOnTheirOwnPixelGrid() throws {
+        let retina = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let external = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+        let drag = CGRect(x: 1400.3, y: 100.26, width: 400, height: 200)
+        let left = try DisplayRegion(displayID: 1, screenFrame: retina, globalSelection: drag, scale: 2)
+        XCTAssertEqual(left.sourceRect, CGRect(x: 1400.5, y: 681.5, width: 111.5, height: 200))
+        XCTAssertEqual(left.pixels, PixelSize(width: 223, height: 400))
+        let right = try DisplayRegion(displayID: 2, screenFrame: external, globalSelection: drag, scale: 1)
+        XCTAssertEqual(right.sourceRect, CGRect(x: 0, y: 780, width: 288, height: 200))
+        XCTAssertEqual(right.pixels, PixelSize(width: 288, height: 200))
+        for region in [left, right] {
+            XCTAssertEqual(region.sourceRect.width * region.scale, CGFloat(region.pixels.width))
+            XCTAssertEqual(region.sourceRect.height * region.scale, CGFloat(region.pixels.height))
+        }
+    }
 }
