@@ -174,9 +174,10 @@ actor MediaStore: MediaStoring {
         try policy.check(capacity(folder), starting: false)
     }
 
+    private static let writableTypes = Set(CGImageDestinationCopyTypeIdentifiers() as? [String] ?? [])
+
     nonisolated static func canWrite(_ format: ImageFormat) -> Bool {
-        let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
-        return types.contains(format.typeIdentifier)
+        writableTypes.contains(format.typeIdentifier)
     }
 
     func saveImage(_ image: CGImage, in folder: URL, format: ImageFormat = .png, naming: FileNaming = FileNaming(),

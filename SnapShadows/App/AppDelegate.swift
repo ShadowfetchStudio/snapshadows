@@ -208,16 +208,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     /// Moves the file to the Trash, where the user can still put it back. Never deletes outright.
     func trash(_ media: CapturedMedia) {
         guard checkExists(media) else { return }
-        do {
-            try FileManager.default.trashItem(at: media.url, resultingItemURL: nil)
-            model.capture.updateLatest(media.url, to: nil)
-            if quickPreview.media?.url == media.url { quickPreview.close() }
-            preview.closeIfShowing(media.url)
-            status?.confirm("Moved to Trash")
-            model.scanUnfinished()
-        } catch {
-            notice("Couldn’t move the capture to the Trash",
-                   text: "Check that you can change files in \(media.url.deletingLastPathComponent().lastPathComponent), then try again in Finder.")
+        Task { @MainActor in
+            do {
+                let url = media.url
+                try await Task.detached(priority: .userInitiated) {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                }.value
+                model.capture.updateLatest(media.url, to: nil)
+                if quickPreview.media?.url == media.url { quickPreview.close() }
+                preview.closeIfShowing(media.url)
+                status?.confirm("Moved to Trash")
+                model.scanUnfinished()
+            } catch {
+                notice("Couldn’t move the capture to the Trash",
+                       text: "Check that you can change files in \(media.url.deletingLastPathComponent().lastPathComponent), then try again in Finder.")
+            }
         }
     }
 
