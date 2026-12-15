@@ -4,7 +4,7 @@
 <h1 align="center">SnapShadows</h1>
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
-SnapShadows lives in the menu bar. Select a region, a window, or a display, then save a full-resolution PNG or record an H.264 movie. Files stay in the folder you choose. The app has no account, telemetry, watermark, or recording time limit.
+SnapShadows lives in the menu bar. Select a region, a window, or a display, then save a full-resolution screenshot (PNG, JPEG or HEIC), copy it to the clipboard, or record an H.264 movie at up to 60 fps. A small floating preview lets you copy, save, reveal or trash each capture right away, and recent captures are one click away in the panel. Files stay in the folder you choose. The app has no account, telemetry, watermark, or recording time limit.
 
 <p align="center">
   <picture>
@@ -14,11 +14,11 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
-    <img src="docs/images/recording-light.png" width="330" alt="Recording controls with resolution, system sound, microphone and pointer toggles">
+    <img src="docs/images/recording-light.png" width="330" alt="Recording controls with resolution, frame rate, system sound, microphone and pointer toggles">
   </picture>
 </p>
 
-**Developer preview · macOS 15 or later.** Recording is experimental. Short silent recordings have been tested on Apple silicon. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) for coverage and open checks.
+**Developer preview 0.2 · macOS 15 or later.** Recording is experimental. Silent recordings up to one minute (1080p, 30 and 60 fps) have been tested on Apple silicon. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) for coverage and open checks.
 
 ## Build and run
 
@@ -31,28 +31,38 @@ cd snapshadows
 open dist/SnapShadows.app
 ```
 
+To keep the latest build in Applications (and the Dock icon valid across updates), run `./scripts/install.sh`. It builds Release, signs with your Apple Development identity when one is in the keychain (ad hoc otherwise), verifies the signature and swaps `/Applications/SnapShadows.app` in place. It refuses to replace a copy that is running unless you pass `--force`, and `INSTALL_DIR=/some/folder` installs elsewhere. It never touches captures or settings.
+
 Or open [SnapShadows.xcodeproj](SnapShadows.xcodeproj), select the **SnapShadows** scheme and **My Mac**, then press **⌘R**. The project uses local signing. This source preview has no notarized installer.
 
-Look for **SP** inside four corners in the menu bar. The panel opens on first launch. The app runs without a Dock icon.
+Look for the camera viewfinder icon in the menu bar. It turns red with the elapsed time while recording. The panel opens on first launch. The app runs without a Dock icon.
 
 ## First launch
 
-Downloaded developer preview builds are signed but not yet notarized by Apple, so macOS blocks the first launch. They need macOS 15 or later and are universal (Apple silicon and Intel), but have only been tested on Apple silicon. Unzip, move SnapShadows.app to Applications and open it. When macOS says it can't verify the app, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to SnapShadows. After that it opens normally. Check the download first with `shasum -a 256 SnapShadows-0.1.1.zip` against SHA256SUMS on the release page. Building from source skips this step.
+Downloaded developer preview builds are signed but not yet notarized by Apple, so macOS blocks the first launch. They need macOS 15 or later and are universal (Apple silicon and Intel), but have only been tested on Apple silicon. Unzip, move SnapShadows.app to Applications and open it. When macOS says it can't verify the app, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to SnapShadows. After that it opens normally. Check the download first with `shasum -a 256 SnapShadows-<version>.zip` against SHA256SUMS on the release page. Building from source skips this step.
+
+On first launch the panel explains screen access. Click **Allow…** and macOS asks once. If access is off, **Open System Settings** goes straight to **Privacy & Security → Screen & System Audio Recording**; turn on SnapShadows and click **Check Again**. Window capture uses the macOS picker and works without this permission.
 
 ## Take a screenshot
 
 1. Choose **Screenshot**, then select **No delay** or a 3, 5, or 10 second timer. The countdown starts after you confirm the target.
 2. Choose what to capture. For a window, use the macOS picker. For a display, click the screen you want.
 3. For a region, drag to select, then move or resize the outline. Press **Return** to confirm or **Escape** to cancel. **Space** creates a centered selection. Use the arrow keys to move it, **Option** with arrows to resize, and **Shift** for larger steps. **Tab** changes displays.
-4. Copy the saved image, inspect it at actual size, share it, or reveal it in Finder. The panel also offers the last capture and a shortcut to repeat a valid region during the current session.
+4. A floating preview appears in the corner: **Copy**, **Show in Finder** (or **Save** for a clipboard-only shot), **Move to Trash**, or drag it into another app. Click it to open the full preview window. It hides by itself after a few seconds unless the pointer is over it; Escape or the close button dismisses it.
 
-The default destination is `~/Pictures/SnapShadows`. Change it in **Settings → General** or from the folder menu. Automatic clipboard copying is optional. PNG resolution is independent of the recording preset.
+Choose what happens after a screenshot in the panel or **Settings → General**: **Save**, **Save + Copy**, or **Clipboard** only. Clipboard-only shots are not written to your folder until you click **Save**. Recordings are always saved.
+
+The default destination is `~/Pictures/SnapShadows`. Change it in **Settings → General** or from the folder menu. Settings also choose the screenshot format (PNG, JPEG, HEIC), the file name pattern (`{type} {date} at {time}` by default; `{target}` adds Region, Window or Display), and the preview style (floating thumbnail, preview window, or none). Screenshot resolution is independent of the recording settings.
+
+## Find past captures
+
+The panel lists your most recent captures; click one to open it, or **Show All** to open the folder. **File → Open Recent** in the menu bar does the same while SnapShadows is active. Recent captures are found by a small file tag that SnapShadows adds, so renamed patterns still appear.
 
 ## Record a movie
 
-Choose **Record** and a maximum size of 1080p, 720p, or 480p. Set pointer visibility, system sound, and the default microphone before selecting your target. Both audio sources start off. The output fits inside the chosen landscape bounds without enlarging small sources. Frame delivery varies with screen activity and load, up to a target of 30 fps.
+Choose **Record**, a resolution (Native up to 4096 × 2304, 1080p, 720p or 480p) and 30 or 60 fps. Set pointer visibility, click highlighting, system sound and the default microphone before selecting your target. Both audio sources start off. The output fits inside the chosen size without enlarging small sources. Frames arrive when the screen changes, so a still screen records fewer frames; with constant motion the live probe measured about 29 fps at 30 and 54–56 fps at 60.
 
-The red menu-bar indicator shows elapsed media time. Click it for file size and **Stop Recording**, right-click to stop directly, or press **⌥⇧0**. After the file is finalized and checked, the preview can play the MOV. If a save fails, keep any `.partial.mov` file identified in the error. An unfinished movie may be unplayable.
+The red menu-bar indicator shows elapsed media time. Click it for file size and **Stop Recording**, right-click to stop directly, or press **⌥⇧0**. Quitting, sleep, a full disk, a closed window or a disconnected display stop the recording and save what was captured; during shutdown or log out SnapShadows saves without asking. After the file is finalized and checked, the preview can play the MOV. If a save fails, keep any `.partial.mov` file identified in the error. An unfinished movie may be unplayable.
 
 ## Keyboard shortcuts
 
@@ -62,18 +72,33 @@ The red menu-bar indicator shows elapsed media time. Click it for file size and 
 | Window | ⌥⇧3 | ⌥⇧7 |
 | Display | ⌥⇧4 | ⌥⇧6 |
 
-Use **⌥⇧0** to stop or cancel a pending selection. **⌘,** opens Settings while SnapShadows is active. In **Settings → Shortcuts**, change or disable bindings and resolve conflicts. Letter and number keys follow US physical key positions.
+Use **⌥⇧0** to stop or cancel a pending selection. In **Settings → Shortcuts**, change or disable bindings; a warning names the other action or says another app already uses the combination. Letter and number keys follow US physical key positions.
+
+While SnapShadows is active (panel, settings or preview open):
+
+| Action | Keys |
+| --- | --- |
+| Capture panel | ⌘N |
+| Open capture folder | ⌘O |
+| Settings | ⌘, |
+| Copy image (preview) | ⌘C |
+| Save clipboard-only shot (preview) | ⌘S |
+| Show in Finder (preview) | ⌘R |
+| Move to Trash (preview, asks first) | ⌘⌫ |
+| Actual size / fit (preview) | ⌘1 |
+| Close window | ⌘W |
+| Dismiss panel or floating preview | Esc |
 
 ## Permissions and privacy
 
 - The macOS picker chooses one window. Display and region capture request screen access. To review it, go to **System Settings → Privacy & Security → Screen & System Audio Recording**. Reopen the app if macOS requests it.
 - Microphone access is requested only for a recording with **Mic** enabled. Review access in **Settings → Privacy**.
-- Captures remain local unless you share them or choose a folder synchronized by another service. Only the latest file and region are remembered in memory. There is no background recording or capture database.
+- Captures remain local unless you share them or choose a folder synchronized by another service. Recent captures are read from the save folder; there is no capture database. Saved files carry one extended attribute (`studio.shadowfetch.snapshadows.capture`) so they can be listed. Clipboard-only screenshots live in the system temporary folder until you save them. Move to Trash always uses the Finder Trash, so you can put a file back.
 
 ## Development
 
-Run `./scripts/test.sh` for XCTest. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled and prints the measured output. Test media stays under `.build/Probe` unless an output directory is supplied.
+Run `./scripts/test.sh` for XCTest. Add `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to write the interface renders (light, dark, Increase Contrast) as PNG files. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled at every resolution, 30 and 60 fps, and prints the measured output; set `PROBE_LONG_SECONDS=60` to add a longer 1080p run. Test media stays under `.build/Probe` unless an output directory is supplied. Set `SNAPSHADOWS_LAUNCH_LOG=1` to print launch timing to standard error.
 
-Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause, replay, and crash recovery are outside this preview.
+Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause and replay are outside this preview.
 
 **License** — [MIT](LICENSE).

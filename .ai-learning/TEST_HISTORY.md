@@ -13,3 +13,10 @@ Not executed: sleep/wake during recording (needed to confirm the watchdog clock 
 | 2026-12-15 | cycle 2 baseline (7e655ae) | XCTest (Debug) | 30 passed, 0 failed, 0 Swift warnings |
 | 2026-12-15 | cycle 2 baseline | Release build | succeeded, 0 compiler warnings |
 | 2026-12-15 | cycle 2 baseline | check-capture.sh + verify-movies.sh | PNG 1920×1080, region 300×188 verified, 3 MOVs valid, monotonic timestamps, full decode |
+| 2026-12-15 | cycle 2 | queue depth A/B (live probe ×4) | depth 4: 60 fps → 44.2/42.6; depth 8: 55.3/55.7; 30 fps ≈29 either way |
+| 2026-12-15 | cycle 2 (5bade57) | XCTest (Debug) | 44 passed, 0 failed, 0 Swift warnings (warnings are errors) |
+| 2026-12-15 | cycle 2 | Release build | succeeded, 0 compiler warnings |
+| 2026-12-15 | cycle 2 | check-capture.sh + PROBE_LONG_SECONDS=60 | PNG + region marker passed; 6 MOVs (1080p/720p/480p/Native @30, 1080p@60, 60 s 1080p@30) valid; verify-movies 6/6 |
+| 2026-12-15 | cycle 2 | install.sh with INSTALL_DIR in scratch | fresh install, re-install swap (no `.previous` left), refusal while a process runs from the path, `--force`; signed Apple Development, team MJ53Q33F9P, hardened runtime |
+
+Not executed in cycle 2: any click-through of the running app UI (floating preview, menus, settings), permission denial on a fresh account, audio, sleep/wake, long (>1 min) recording, Retina hardware.

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0 — 2026-12-15
+
+**Review and keep captures faster**
+- A small floating preview appears after each capture with Copy, Save or Show in Finder, and Move to Trash. Drag it into another app, or click it for the full preview. It stays out of your way: it never takes focus, waits while the pointer is over it, and fades in place when Reduce Motion is on.
+- Choose what a screenshot does: save it, save and copy it, or copy it to the clipboard only. A clipboard-only shot can still be saved from the preview.
+- Save screenshots as PNG, JPEG or HEIC, and name files with your own pattern, such as `{type} {date} at {time}` or `{target} {date}`.
+- Recent captures appear in the panel and in File → Open Recent.
+- The full preview can now save a clipboard-only shot (⌘S) and move a capture to the Trash (⌘⌫, asks first).
+
+**Recording**
+- New Native resolution keeps the source size (up to 4096 × 2304), and recordings can run at 60 fps. At 60 fps SnapShadows now gives the encoder more room, which raised measured delivery from about 44 to about 55 frames per second.
+- Optional click highlighting.
+- Very long recordings get more time to finish saving instead of a fixed 30 seconds.
+- Shutting down, restarting or logging out while recording now stops and saves without waiting on a question.
+
+**Menu bar, settings and setup**
+- The menu-bar icon is now a standard symbol that changes with the state: ready, timer, recording in red with the elapsed time, and saving.
+- The panel explains screen access on first launch, asks macOS once, and if access is off, opens the exact System Settings pane.
+- A full menu bar while SnapShadows is active: File, Edit (so copy and paste work in text fields), Capture with your shortcuts shown, Window and Help.
+- Settings gained the after-capture choice, preview style, format and file name pattern (General); resolution, frame rate and click highlighting (Recording). Shortcut warnings now say which action already uses a combination.
+- Your 0.1 settings carry over, including the save folder and the copy and preview choices.
+- New `scripts/install.sh` installs a signed build to /Applications in place.
+
 ## 0.1.1 — 2026-12-15
 
 - Recording watchdogs now measure awake time only, so stopping at system sleep no longer times out on wake and leaves a partial movie that would have finished.

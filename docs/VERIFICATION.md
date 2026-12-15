@@ -24,6 +24,21 @@ The test produced a 1920 × 1080 PNG and a 300 × 188 PNG from a selection begin
 
 The recording output reported support for MPEG-4 and QuickTime. These checks used QuickTime only. Each movie had one H.264 video stream and no audio. Across three short runs, all nine files had strictly increasing packet decode timestamps and decoded frame times. FFmpeg decoded them through the last frame while preserving the input time base. Long sessions still need measurement.
 
+## Cycle 2 live capture (0.2.0, 2026-12-15)
+
+Same machine and method. The probe window now animates every 12 ms so every frame slot has new content, and the probe records every resolution, 60 fps and (with `PROBE_LONG_SECONDS=60`) one minute at 1080p30. Frame counts are from `ffprobe -count_frames`.
+
+| Run | Dimensions | Duration | Frames | Delivered fps | Nominal fps (AVFoundation) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1080p @ 30 | 1920 × 1080 | 5.025 s | 147 | 29.3 | 29.11 |
+| 720p @ 30 | 1280 × 720 | 3.008 s | 88 | 29.3 | 29.17 |
+| 480p @ 30 | 854 × 480 | 3.010 s | 87 | 28.9 | 28.90 |
+| Native @ 30 | 1920 × 1080 | 3.012 s | 88 | 29.2 | 29.07 |
+| 1080p @ 60 | 1920 × 1080 | 5.015 s | 272 | 54.2 | 54.20 |
+| 1080p @ 30, 1 min | 1920 × 1080 | 60.007 s | 1743 | 29.0 | 29.04 |
+
+All six movies passed `verify-movies.sh` (strictly increasing timestamps, full decode). Screenshot 1920 × 1080 and the 300 × 188 region marker check passed. Queue depth A/B at 60 fps: depth 4 gave 44.2 and 42.6 fps; depth 8 gave 55.3 and 55.7 fps. At 30 fps both gave about 29 fps. Audio was not recorded.
+
 ## Repeatable commands
 
 ```sh
@@ -53,4 +68,6 @@ Use a disposable test folder and non-sensitive content. Confirm the file and pla
 - [ ] Run two hours at 1080p, track memory and frame delivery, and check the beginning, middle and end of playback.
 - [ ] Exercise VoiceOver, keyboard-only navigation, increased contrast, reduced transparency and reduced motion. Check installation on the deployment baseline and Intel hardware before making platform-wide claims.
 
-The app does not offer 60 fps, pause, crash recovery, OCR, a history library, annotation or trimming.
+- [ ] 0.2: check the floating preview on a real capture (appearance on macOS 26 Liquid Glass and macOS 15 material, Reduce Motion, hover pause, Escape), clipboard-only Save, Move to Trash, the File → Open Recent menu and the status item states.
+
+The app does not offer pause, OCR, a history library, annotation or trimming.
