@@ -1,0 +1,67 @@
+import AppKit
+import AVFoundation
+import Observation
+
+@MainActor
+protocol PermissionChecking: AnyObject {
+    func authorize(_ request: CaptureRequest) async throws
+}
+
+@MainActor @Observable
+final class Permissions: PermissionChecking {
+    private(set) var screenAllowed = false
+    private(set) var microphoneStatus: AVAuthorizationStatus = .notDetermined
+    private let defaults: UserDefaults
+    private static let requestedKey = "didRequestScreenAccess"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var microphoneLabel: String {
+        switch microphoneStatus {
+        case .authorized: "Allowed"
+        case .denied: "Denied"
+        case .restricted: "Restricted"
+        default: "Not requested"
+        }
+    }
+
+    func refresh() {
+        screenAllowed = CGPreflightScreenCaptureAccess()
+        microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+    }
+
+    /// Only call from an explicit capture or permission action.
+    func requestScreen() {
+        refresh()
+        guard !screenAllowed else { return }
+        if defaults.bool(forKey: Self.requestedKey) {
+            openPrivacy(microphone: false)
+        } else {
+            defaults.set(true, forKey: Self.requestedKey)
+            screenAllowed = CGRequestScreenCaptureAccess()
+        }
+    }
+
+    func authorize(_ request: CaptureRequest) async throws {
+        refresh()
+        if !screenAllowed && !defaults.bool(forKey: Self.requestedKey) { requestScreen() }
+        guard screenAllowed else { throw CaptureIssue.screenPermission }
+        if request.mode == .recording && request.video.microphone {
+            if microphoneStatus == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+                refresh()
+            }
+            guard microphoneStatus == .authorized else { throw CaptureIssue.microphonePermission }
+            guard AVCaptureDevice.default(for: .audio) != nil else { throw CaptureIssue.missingMicrophone }
+        }
+    }
+
+    func openPrivacy(microphone: Bool) {
+        let pane = microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}

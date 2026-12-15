@@ -64,6 +64,8 @@ schemes:
     test:
       config: Debug
       gatherCoverageData: true
+      environmentVariables:
+        SNAP_TEST_ROOT: "$(PROJECT_TEMP_DIR)/TestMedia"
       targets:
         - name: SnapShadowsTests
           parallelizable: false
