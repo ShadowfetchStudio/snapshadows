@@ -86,7 +86,7 @@ struct Shortcut: Codable, Hashable, Sendable {
 
 @MainActor @Observable
 final class Shortcuts {
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: any PreferenceStore
     @ObservationIgnored private var registrations: [ShortcutAction: EventHotKeyRef] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
     @ObservationIgnored var onAction: ((ShortcutAction) -> Void)?
@@ -95,7 +95,7 @@ final class Shortcuts {
     private(set) var bindings: [ShortcutAction: Shortcut]
     private(set) var conflicts: Set<ShortcutAction> = []
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: any PreferenceStore = UserDefaults.standard) {
         self.defaults = defaults
         var initial = Shortcut.standard
         if let data = defaults.data(forKey: Self.defaultsKey),

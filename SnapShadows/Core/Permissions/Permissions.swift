@@ -11,10 +11,10 @@ protocol PermissionChecking: AnyObject {
 final class Permissions: PermissionChecking {
     private(set) var screenAllowed = false
     private(set) var microphoneStatus: AVAuthorizationStatus = .notDetermined
-    private let defaults: UserDefaults
+    private let defaults: any PreferenceStore
     private static let requestedKey = "didRequestScreenAccess"
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: any PreferenceStore = UserDefaults.standard) {
         self.defaults = defaults
     }
 

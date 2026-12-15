@@ -24,7 +24,7 @@ final class AppModel {
     var repeatable: DisplayRegion?
     var settingsSection: SettingsSection = .general
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: any PreferenceStore = UserDefaults.standard) {
         preferences = Preferences(defaults: defaults)
         permissions = Permissions(defaults: defaults)
         shortcuts = Shortcuts(defaults: defaults)

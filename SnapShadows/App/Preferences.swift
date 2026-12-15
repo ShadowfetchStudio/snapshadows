@@ -11,7 +11,7 @@ final class Preferences {
         var showPreview = true
     }
 
-    private let defaults: UserDefaults
+    private let defaults: any PreferenceStore
     private static let key = "capturePreferences.v1"
 
     var values: Values {
@@ -21,7 +21,7 @@ final class Preferences {
     }
     var folder: URL { values.folder ?? MediaStore.defaultFolder }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: any PreferenceStore = UserDefaults.standard) {
         self.defaults = defaults
         self.values = defaults.data(forKey: Self.key).flatMap {
             try? JSONDecoder().decode(Values.self, from: $0)

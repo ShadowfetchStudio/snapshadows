@@ -1,0 +1,86 @@
+import AppKit
+import XCTest
+@testable import SnapShadows
+
+@MainActor
+final class MemoryPreferences: PreferenceStore {
+    private var items: [String: Any] = [:]
+    func data(forKey defaultName: String) -> Data? { items[defaultName] as? Data }
+    func bool(forKey defaultName: String) -> Bool { items[defaultName] as? Bool ?? false }
+    func set(_ value: Any?, forKey defaultName: String) { items[defaultName] = value }
+}
+
+final class PreferencesTests: XCTestCase {
+    @MainActor
+    func testAudioIsOptInAndSettingsPersist() {
+        let memory = MemoryPreferences()
+        let prefs = Preferences(defaults: memory)
+        XCTAssertFalse(prefs.values.video.expectsAudio)
+        XCTAssertFalse(prefs.values.copyPNG)
+        XCTAssertEqual(prefs.values.video.preset, .fullHD)
+        prefs.values.delay = .five
+        prefs.values.video.systemAudio = true
+        prefs.values.video.preset = .hd
+        prefs.values.copyPNG = true
+        let snapshot = prefs.request(.recording, .window)
+        XCTAssertEqual(prefs.values, Preferences(defaults: memory).values)
+        prefs.values.video.microphone = true
+        XCTAssertFalse(snapshot.video.microphone)
+        XCTAssertTrue(snapshot.video.systemAudio)
+        XCTAssertEqual(snapshot.delay, .five)
+    }
+
+    @MainActor
+    func testConflictingShortcutsBecomeInactiveUntilResolved() {
+        let memory = MemoryPreferences()
+        let shortcuts = Shortcuts(defaults: memory)
+        let window = shortcuts.shortcut(.captureWindow)
+        shortcuts.change(.captureRegion, to: window)
+        XCTAssertEqual(shortcuts.conflicts, [.captureRegion, .captureWindow])
+        XCTAssertNil(shortcuts.label(.captureWindow))
+        var disabled = window
+        disabled.enabled = false
+        shortcuts.change(.captureRegion, to: disabled)
+        XCTAssertTrue(shortcuts.conflicts.isEmpty)
+        XCTAssertEqual(shortcuts.label(.captureWindow), "⌥⇧3")
+        XCTAssertNil(Shortcuts(defaults: memory).label(.captureRegion))
+        shortcuts.reset()
+        XCTAssertEqual(shortcuts.bindings, Shortcut.standard)
+        XCTAssertEqual(Set(Shortcut.standard.values).count, ShortcutAction.allCases.count)
+    }
+
+    @MainActor
+    func testPackagedAppMetadata() {
+        let info = Bundle.main.infoDictionary
+        XCTAssertEqual(info?["CFBundleIdentifier"] as? String, "studio.shadowfetch.snapshadows")
+        XCTAssertEqual(info?["LSUIElement"] as? Bool, true)
+        XCTAssertEqual(info?["CFBundleIconName"] as? String, "AppIcon")
+        for key in ["NSMicrophoneUsageDescription", "NSAudioCaptureUsageDescription", "NSScreenCaptureUsageDescription"] {
+            XCTAssertFalse((info?[key] as? String ?? "").isEmpty, key)
+        }
+    }
+
+    @MainActor
+    func testClipboardIsIsolatedAndMissingImagePreservesContents() async throws {
+        let pasteboard = NSPasteboard(name: .init("SnapShadows.tests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let imageURL = try XCTUnwrap(Bundle.main.url(forResource: "AppIcon", withExtension: "icns"))
+        let icon = try XCTUnwrap(NSImage(contentsOf: imageURL))
+        let data = try XCTUnwrap(icon.tiffRepresentation)
+        let png = try XCTUnwrap(NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]))
+        let url = folder.appendingPathComponent("test.png")
+        try png.write(to: url)
+        try await ImageFile.copy(url, to: pasteboard)
+        XCTAssertEqual(pasteboard.data(forType: .png), png)
+        let count = pasteboard.changeCount
+        do {
+            try await ImageFile.copy(folder.appendingPathComponent("missing.png"), to: pasteboard)
+            XCTFail("Missing file copied")
+        } catch {
+            XCTAssertEqual(pasteboard.changeCount, count)
+            XCTAssertEqual(pasteboard.data(forType: .png), png)
+        }
+    }
+}

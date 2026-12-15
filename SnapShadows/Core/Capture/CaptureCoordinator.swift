@@ -17,6 +17,7 @@ final class CaptureCoordinator {
 
     @ObservationIgnored var changed: (() -> Void)?
     @ObservationIgnored var completed: Completion?
+    @ObservationIgnored var willCapture: (() -> Void)?
     @ObservationIgnored private let permissions: any PermissionChecking
     @ObservationIgnored private let selector: any TargetSelecting
     @ObservationIgnored private let screenshot: any ScreenshotCapturing
@@ -77,6 +78,7 @@ final class CaptureCoordinator {
             try await Task.sleep(for: .seconds(1))
         }
 
+        willCapture?()
         // Give dismissed picker panels one compositor cycle to disappear. Display filters
         // additionally exclude this process, even if the user reopens the status popover.
         try await Task.sleep(for: .milliseconds(160))

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Include sound from your Mac when you choose System Audio for a recording.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Capture the display, window or region you select and save it on your Mac.</string>
+</dict>
+</plist>

@@ -64,7 +64,8 @@ final class TargetSelector: TargetSelecting {
 
 @MainActor
 private final class WindowPicker: NSObject, SCContentSharingPickerObserver {
-    private var continuation: CheckedContinuation<SCContentFilter, Error>?
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var selectedFilter: SCContentFilter?
     private let picker = SCContentSharingPicker.shared
 
     func pick() async throws -> SCContentFilter {
@@ -76,10 +77,12 @@ private final class WindowPicker: NSObject, SCContentSharingPickerObserver {
         picker.add(self)
         picker.isActive = true
 
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             self.continuation = continuation
             picker.present(using: .window)
         }
+        guard let selectedFilter else { throw CaptureIssue.targetLost }
+        return selectedFilter
     }
 
     func deactivate() {
@@ -92,7 +95,13 @@ private final class WindowPicker: NSObject, SCContentSharingPickerObserver {
     private func resume(_ result: Result<SCContentFilter, Error>) {
         guard let continuation else { return }
         self.continuation = nil
-        continuation.resume(with: result)
+        switch result {
+        case .success(let filter):
+            selectedFilter = filter
+            continuation.resume()
+        case .failure(let error):
+            continuation.resume(throwing: error)
+        }
     }
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
