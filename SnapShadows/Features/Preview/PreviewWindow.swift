@@ -122,7 +122,7 @@ final class PreviewWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         window.contentViewController = NSHostingController(rootView: preview)
         window.contentMinSize = CGSize(width: 578, height: 340)
-        window.subtitle = media.isSaved ? media.url.deletingLastPathComponent().lastPathComponent : "Not saved"
+        window.subtitle = media.isSaved ? media.url.deletingLastPathComponent().lastPathComponent : "Temporary file"
         window.setContentSize(NSSize(width: 840, height: 584))
         window.center()
         window.setFrameAutosaveName("SnapShadows.Preview")
@@ -172,6 +172,7 @@ struct MediaPreview: View {
                             ScrollView([.horizontal, .vertical]) {
                                 Image(decorative: image, scale: scale).interpolation(.none)
                                     .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
+                                    .accessibilityLabel("Screenshot at actual size")
                             }
                         }
                     } else {
@@ -179,6 +180,7 @@ struct MediaPreview: View {
                             .resizable().scaledToFit()
                             .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
                             .padding(22)
+                            .accessibilityLabel("Screenshot fitted to window")
                     }
                 } else if failed {
                     ContentUnavailableView("Can’t open the image", systemImage: "photo.badge.exclamationmark",
@@ -187,46 +189,28 @@ struct MediaPreview: View {
                     ProgressView("Opening image…")
                 }
             }
-            .accessibilityLabel(media.isImage ? "Captured screenshot" : "Recorded movie")
+            .clipped()
             Divider()
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(details).font(.callout.weight(.medium)).lineLimit(1)
-                    Text(secondary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(details)
+                        .font(.callout.weight(.medium).monospacedDigit())
+                        .help(details)
+                    Text(secondary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                        .help(secondary)
                 }
-                Spacer()
-                if media.isImage {
-                    Button(actualSize ? "Fit" : "Actual Size") { actualSize.toggle() }
-                        .help(actualSize ? "Fit to window (⌘1)" : "Show at actual pixel size (⌘1)")
-                        .keyboardShortcut("1")
-                    Button {
-                        model.actions?.copy(media)
-                    } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    .help("Copy the image (⌘C)")
-                    .keyboardShortcut("c")
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                .frame(minWidth: 180, alignment: .leading)
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    actions.labelStyle(.titleAndIcon)
+                    actions.labelStyle(.iconOnly)
                 }
-                if media.isSaved {
-                    Button {
-                        model.actions?.reveal(media)
-                    } label: { Label("Show in Finder", systemImage: "folder") }
-                    .help("Show in Finder (⌘R)")
-                    .keyboardShortcut("r")
-                } else {
-                    Button {
-                        model.actions?.save(media)
-                    } label: { Label("Save", systemImage: "square.and.arrow.down") }
-                    .help("Save to \(model.preferences.folder.lastPathComponent) (⌘S)")
-                    .keyboardShortcut("s")
-                }
-                ShareLink(item: media.url) { Label("Share", systemImage: "square.and.arrow.up") }
-                    .labelStyle(.iconOnly)
-                    .help("Share the file")
-                Button(role: .destructive) { confirmTrash = true } label: {
-                    Label("Move to Trash", systemImage: "trash")
-                }
-                .labelStyle(.iconOnly)
-                .help("Move to Trash (⌘⌫)")
-                .keyboardShortcut(.delete, modifiers: .command)
+                .layoutPriority(1)
             }
             .confirmationDialog("Move “\(media.name)” to the Trash?", isPresented: $confirmTrash) {
                 Button("Move to Trash", role: .destructive) { model.actions?.trash(media) }
@@ -234,7 +218,8 @@ struct MediaPreview: View {
                 Text("You can put it back from the Trash in Finder.")
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
+            .background(.bar)
         }
         .frame(minWidth: 578, minHeight: 340)
         .task(id: media.url) {
@@ -245,6 +230,50 @@ struct MediaPreview: View {
         }
     }
 
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if media.isImage {
+                Button { actualSize.toggle() } label: {
+                    Label(actualSize ? "Fit to Window" : "Actual Size",
+                          systemImage: actualSize ? "arrow.down.right.and.arrow.up.left" : "1.magnifyingglass")
+                }
+                .help(actualSize ? "Fit to window (⌘1)" : "Show at actual pixel size (⌘1)")
+                .keyboardShortcut("1")
+                .disabled(image == nil)
+                Button { model.actions?.copy(media) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    .help("Copy the image (⌘C)")
+                    .keyboardShortcut("c")
+                    .disabled(failed)
+            }
+            if media.isSaved {
+                Button { model.actions?.reveal(media) } label: {
+                    Label("Show in Finder", systemImage: "folder")
+                }
+                .help("Show in Finder (⌘R)")
+                .keyboardShortcut("r")
+            } else {
+                Button { model.actions?.save(media) } label: {
+                    Label("Save", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Move the temporary file to \(model.preferences.folder.lastPathComponent) (⌘S)")
+                .keyboardShortcut("s")
+            }
+            ShareLink(item: media.url) { Label("Share", systemImage: "square.and.arrow.up") }
+                .labelStyle(.iconOnly)
+                .help("Share the file")
+            Divider().frame(height: 18)
+            Button(role: .destructive) { confirmTrash = true } label: {
+                Label("Move to Trash", systemImage: "trash")
+            }
+            .labelStyle(.iconOnly)
+            .help("Move to Trash (⌘⌫)")
+            .keyboardShortcut(.delete, modifiers: .command)
+        }
+        .buttonStyle(.bordered)
+        .fixedSize()
+    }
+
     private var details: String {
         "\(media.pixels)  ·  \(media.url.pathExtension.uppercased())  ·  \(media.sizeText)"
     }
@@ -253,7 +282,7 @@ struct MediaPreview: View {
         if let movie = media.movie {
             return RecordingStatus.timestamp(movie.duration) + (movie.audioTracks > 0 ? "  ·  Audio included" : "  ·  No audio")
         }
-        if !media.isSaved { return copied ? "On the clipboard. Not saved yet." : "Not saved yet." }
+        if !media.isSaved { return copied ? "Copied · Temporary file" : "Temporary file · Save to keep" }
         return copied ? "Saved and copied to the clipboard" : "Saved in \(media.url.deletingLastPathComponent().lastPathComponent)"
     }
 }

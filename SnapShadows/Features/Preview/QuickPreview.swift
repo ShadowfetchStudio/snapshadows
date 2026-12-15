@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -17,7 +18,7 @@ final class QuickPreview {
     static let size = CGSize(width: 292, height: 250)
     private var panel: QuickPanel?
     private var dismissal: Task<Void, Never>?
-    private let state = QuickPreviewState()
+    private var state = QuickPreviewState()
     private(set) var media: CapturedMedia?
 
     var isShown: Bool { panel != nil }
@@ -26,7 +27,6 @@ final class QuickPreview {
         state.media = media
         state.copied = copied
         state.confirmingDelete = false
-        state.hovering = false
         self.media = media
         if panel == nil { makePanel(model: model) }
         guard let panel else { return }
@@ -71,6 +71,7 @@ final class QuickPreview {
         self.panel = nil
         media = nil
         state.media = nil
+        state = QuickPreviewState()
         guard animated else {
             panel.orderOut(nil)
             panel.close()
@@ -104,8 +105,8 @@ final class QuickPreview {
         panel.animationBehavior = .none
         panel.setAccessibilityLabel("Capture preview")
         panel.onEscape = { [weak self] in self?.close() }
-        let view = QuickPreviewView(state: state, model: model) { [weak self] in self?.close() } hover: { [weak self] inside in
-            self?.state.hovering = inside
+        let view = QuickPreviewView(state: state, model: model) { [weak self] in self?.close() } interactionChanged: { [weak self, weak panel] in
+            guard self?.panel === panel else { return }
             self?.scheduleDismissal()
         }
         panel.contentViewController = NSHostingController(rootView: view)
@@ -122,7 +123,7 @@ final class QuickPreview {
 
     private func scheduleDismissal() {
         dismissal?.cancel()
-        guard !state.hovering, !state.confirmingDelete else { return }
+        guard !state.hovering, !state.focused, !state.confirmingDelete else { return }
         dismissal = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             self?.close()
@@ -136,19 +137,30 @@ final class QuickPreviewState {
     var copied = false
     var confirmingDelete = false
     var hovering = false
+    var focused = false
 }
 
 struct QuickPreviewView: View {
     let state: QuickPreviewState
     let model: AppModel
     let close: () -> Void
-    let hover: (Bool) -> Void
+    let interactionChanged: () -> Void
+    @FocusState private var hasFocus: Bool
 
     var body: some View {
         if let media = state.media {
             QuickPreviewCard(state: state, model: model, media: media, close: close)
                 .padding(8)
-                .onHover(perform: hover)
+                .focused($hasFocus)
+                .onHover { inside in
+                    state.hovering = inside
+                    interactionChanged()
+                }
+                .onChange(of: hasFocus) {
+                    state.focused = hasFocus
+                    interactionChanged()
+                }
+                .onChange(of: state.confirmingDelete) { interactionChanged() }
         }
     }
 }
@@ -159,7 +171,8 @@ struct QuickPreviewCard: View {
     let model: AppModel
     let media: CapturedMedia
     let close: () -> Void
-    @State private var thumbnail: CGImage?
+    @State private var thumbnail: (url: URL, image: CGImage)?
+    @State private var hoveringPreview = false
     @Environment(\.displayScale) private var scale
 
     var body: some View {
@@ -167,39 +180,44 @@ struct QuickPreviewCard: View {
             ZStack(alignment: .topLeading) {
                 Button { model.actions?.openPreview(media) } label: { preview }
                     .buttonStyle(.plain)
-                    .help("Open in the preview window")
+                    .onHover { hoveringPreview = $0 }
+                    .help("Click to open or drag the file to another app")
                     .accessibilityLabel(media.isImage ? "Open screenshot" : "Open recording")
                     .onDrag { NSItemProvider(contentsOf: media.url) ?? NSItemProvider() }
                 Button(action: close) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.hierarchical)
-                        .font(.title3)
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 20, height: 20)
+                        .background(.regularMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(.separator))
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close")
+                .padding(2)
+                .help("Close preview (Esc)")
                 .accessibilityLabel("Close preview")
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(media.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(media.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                    .help(media.name)
+                Text(status).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    .help(status)
             }
             .accessibilityElement(children: .combine)
             if state.confirmingDelete {
                 HStack(spacing: 8) {
-                    Text("Move to Trash?").font(.callout)
+                    Image(systemName: "trash").foregroundStyle(.secondary).accessibilityHidden(true)
                     Spacer(minLength: 0)
-                    Button("Cancel") { state.confirmingDelete = false }
-                        .keyboardShortcut(.cancelAction)
                     Button("Move to Trash", role: .destructive) {
                         state.confirmingDelete = false
                         model.actions?.trash(media)
                     }
-                    .keyboardShortcut(.defaultAction)
+                    .help("Move this capture to the Trash")
+                    Button("Cancel") { state.confirmingDelete = false }
+                        .keyboardShortcut(.cancelAction)
                 }
-                .controlSize(.small)
+                .frame(minHeight: 26)
             } else {
                 actions
             }
@@ -208,21 +226,36 @@ struct QuickPreviewCard: View {
         .frame(width: Self.width)
         .modifier(FloatingCardBackground())
         .task(id: media.url) {
-            thumbnail = media.isImage ? try? await ImageFile.load(media.url, maxPixels: 560) : nil
+            // Never show the preceding capture while a new thumbnail is decoding.
+            let image: CGImage?
+            if media.isImage {
+                image = try? await ImageFile.load(media.url, maxPixels: 560)
+            } else {
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: media.url))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 560, height: 300)
+                image = try? await generator.image(at: .zero).image
+            }
+            guard !Task.isCancelled else { return }
+            thumbnail = image.map { (media.url, $0) }
         }
     }
 
     private var preview: some View {
         ZStack {
             Color(nsColor: .underPageBackgroundColor)
-            if let thumbnail {
-                Image(decorative: thumbnail, scale: scale).resizable().scaledToFit()
-            } else {
-                Image(systemName: media.isImage ? "photo" : "film")
+            if let thumbnail, thumbnail.url == media.url {
+                Image(decorative: thumbnail.image, scale: scale).resizable().scaledToFit()
+            } else if media.isImage {
+                Image(systemName: "photo")
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
             }
             if let movie = media.movie {
+                Image(systemName: "play.fill")
+                    .font(.title3)
+                    .frame(width: 36, height: 36)
+                    .background(.regularMaterial, in: Circle())
                 Text(RecordingStatus.timestamp(movie.duration))
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 6)
@@ -234,6 +267,12 @@ struct QuickPreviewCard: View {
         }
         .frame(height: 136)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(hoveringPreview ? Color.accentColor : Color(nsColor: .separatorColor),
+                              lineWidth: hoveringPreview ? 2 : 1)
+                .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
     }
 
@@ -244,19 +283,22 @@ struct QuickPreviewCard: View {
                     .help("Copy the image to the clipboard")
             }
             if media.isSaved {
-                Button { model.actions?.reveal(media) } label: { Label("Show in Finder", systemImage: "folder") }
+                Button { model.actions?.reveal(media) } label: { Label("Finder", systemImage: "folder") }
+                    .accessibilityLabel("Show in Finder")
                     .help("Show in Finder")
             } else {
                 Button { model.actions?.save(media) } label: { Label("Save", systemImage: "square.and.arrow.down") }
-                    .help("Save to \(model.preferences.folder.lastPathComponent)")
+                    .buttonStyle(.borderedProminent)
+                    .help("Move the temporary file to \(model.preferences.folder.lastPathComponent)")
             }
             Spacer(minLength: 0)
             Button(role: .destructive) { state.confirmingDelete = true } label: {
-                Label("Delete", systemImage: "trash")
+                Label("Move to Trash", systemImage: "trash")
             }
+            .labelStyle(.iconOnly)
             .help("Move to Trash")
         }
-        .labelStyle(.iconOnly)
+        .frame(minHeight: 26)
         .controlSize(.regular)
         .buttonStyle(.bordered)
     }
@@ -264,7 +306,11 @@ struct QuickPreviewCard: View {
     private var status: String {
         var parts = [media.pixels.description, media.sizeText]
         if let movie = media.movie { parts.append(movie.audioTracks > 0 ? "Audio" : "No audio") }
-        if state.copied { parts.append(media.isSaved ? "Copied" : "On clipboard, not saved") }
+        if !media.isSaved {
+            parts.insert(state.copied ? "Copied · Temporary file" : "Temporary file", at: 0)
+        } else if state.copied {
+            parts.append("Copied")
+        }
         return parts.joined(separator: "  ·  ")
     }
 }
@@ -277,9 +323,14 @@ extension EnvironmentValues {
 /// Liquid Glass on macOS 26 and later; a regular material on macOS 15.
 private struct FloatingCardBackground: ViewModifier {
     @Environment(\.prefersMaterialBackground) private var prefersMaterial
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        if #available(macOS 26, *), !prefersMaterial {
+        if reduceTransparency {
+            content
+                .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.separator))
+        } else if #available(macOS 26, *), !prefersMaterial {
             content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         } else {
             content

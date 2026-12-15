@@ -310,7 +310,9 @@ private final class SelectorCanvas: NSView {
             if drag == nil {
                 cancelRect = CGRect(x: x + 151, y: y + 6, width: 75, height: 32)
                 acceptRect = CGRect(x: x + 230, y: y + 6, width: 100, height: 32)
-                drawText("Cancel", in: cancelRect)
+                NSColor.white.withAlphaComponent(0.14).setFill()
+                NSBezierPath(roundedRect: cancelRect, xRadius: 16, yRadius: 16).fill()
+                drawText("Cancel", in: cancelRect, weight: .medium)
                 NSColor.controlAccentColor.setFill()
                 NSBezierPath(roundedRect: acceptRect, xRadius: 16, yRadius: 16).fill()
                 drawText(mode.verb + "  ↩", in: acceptRect, weight: .semibold, color: .alternateSelectedControlTextColor)
@@ -322,7 +324,7 @@ private final class SelectorCanvas: NSView {
             drawBar(bar)
             drawText(title, in: bar.offsetBy(dx: 0, dy: 11), weight: .semibold, size: 16)
             drawText(hint + "   ·   Esc cancels", in: bar.offsetBy(dx: 0, dy: -13),
-                     size: 12, color: .white.withAlphaComponent(0.8))
+                     size: 13, color: .white.withAlphaComponent(0.92))
         }
     }
 
@@ -352,7 +354,8 @@ private final class SelectorCanvas: NSView {
         let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0.92
         NSColor(white: 0.105, alpha: opacity).setFill()
         path.fill()
-        NSColor.white.withAlphaComponent(0.24).setStroke()
+        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        NSColor.white.withAlphaComponent(strong ? 0.9 : 0.24).setStroke()
         path.stroke()
     }
 

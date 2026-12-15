@@ -7,8 +7,8 @@ struct CapturePopover: View {
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, 16)
-                .padding(.top, 15)
-                .padding(.bottom, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
             if model.capture.isIdle {
                 ready
             } else {
@@ -32,7 +32,7 @@ struct CapturePopover: View {
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
             Text("SnapShadows")
-                .font(.headline)
+                .font(.system(size: 15, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button {
@@ -40,7 +40,7 @@ struct CapturePopover: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.title3)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 30, height: 30)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
@@ -59,7 +59,7 @@ struct CapturePopover: View {
                 Button("Quit SnapShadows") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")
             } label: {
-                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 28, height: 28)
+                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 30, height: 30)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -74,22 +74,22 @@ struct CapturePopover: View {
         VStack(spacing: 0) {
             Picker("Capture mode", selection: $model.mode) {
                 ForEach(CaptureMode.allCases, id: \.self) { mode in
-                    Label(mode.name, systemImage: mode.symbol).tag(mode)
+                    Text(mode.name).tag(mode)
                 }
             }
             .labelsHidden()
-            .labelStyle(.titleAndIcon)
             .pickerStyle(.segmented)
             .controlSize(.large)
             .padding(.horizontal, 16)
-            .padding(.bottom, 9)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 10)
 
             if !model.permissions.screenAllowed {
                 ScreenAccessCard(permissions: model.permissions)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 ForEach(CaptureTarget.allCases, id: \.self) { target in
                     targetButton(target)
                 }
@@ -123,10 +123,10 @@ struct CapturePopover: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 11)
             }
-            Divider().padding(.top, model.mode == .screenshot ? 7 : 0)
+            Divider().padding(.horizontal, 16).padding(.top, model.mode == .screenshot ? 7 : 0)
             QuickPreferences(model: model, preferences: model.preferences)
-                .padding(.horizontal, 17)
-                .padding(.vertical, 13)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             if !model.unfinished.isEmpty {
                 Divider()
                 UnfinishedNotice(model: model)
@@ -156,36 +156,29 @@ struct CapturePopover: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: target.symbol)
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 28)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 24)
                     .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(model.mode.verb) \(target.name)")
-                        .font(.body.weight(.medium))
-                    Text(target.hint)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
+                Text(target == .display ? "Entire Display" : target.name)
+                    .font(.body.weight(.medium))
+                Spacer(minLength: 4)
                 if let shortcut {
                     Text(shortcut)
-                        .font(.callout)
-                        .monospacedDigit()
+                        .font(.body.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Shortcut \(shortcut)")
-                } else {
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 11)
-            .frame(height: 55)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(HoverRow())
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(model.mode.verb) \(target.name)")
+        .accessibilityValue(shortcut ?? "")
+        .accessibilityHint(target.hint)
         .accessibilityIdentifier("capture.\(target.rawValue)")
         .help(target.hint)
     }
@@ -200,12 +193,13 @@ private struct HoverRow: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         @State private var hovered = false
         @Environment(\.accessibilityDifferentiateWithoutColor) var differentiate
+        @Environment(\.colorSchemeContrast) var contrast
         var body: some View {
             configuration.label
-                .background(.primary.opacity(configuration.isPressed ? 0.12 : hovered ? 0.065 : 0),
+                .background(Color.accentColor.opacity(configuration.isPressed ? 0.23 : hovered ? 0.12 : 0),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
-                    if hovered && differentiate {
+                    if (hovered || configuration.isPressed) && (differentiate || contrast == .increased) {
                         RoundedRectangle(cornerRadius: 10).stroke(.secondary)
                     }
                 }
@@ -219,7 +213,7 @@ private struct QuickPreferences: View {
     @Bindable var preferences: Preferences
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Menu {
                 Picker("Timer", selection: $preferences.values.delay) {
                     ForEach(CaptureDelay.allCases, id: \.self) { value in
@@ -227,10 +221,9 @@ private struct QuickPreferences: View {
                     }
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Image(systemName: "timer").accessibilityHidden(true)
-                    Text(preferences.values.delay == .none ? "No delay" : preferences.values.delay.label)
-                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
+                    Text(preferences.values.delay == .none ? "Off" : "\(preferences.values.delay.rawValue) s")
                 }
             }
             .fixedSize()
@@ -244,38 +237,38 @@ private struct QuickPreferences: View {
                         }
                     }.pickerStyle(.inline).labelsHidden()
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: preferences.values.afterCapture.symbol).accessibilityHidden(true)
-                        Text(preferences.values.afterCapture.shortLabel)
-                        Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
-                    }
+                    Text(preferences.values.afterCapture.shortLabel)
                 }
                 .fixedSize()
                 .accessibilityLabel("After capture, \(preferences.values.afterCapture.label)")
                 .help("Save the screenshot, copy it, or both")
             }
-            Spacer(minLength: 4)
-            Menu {
-                Button("Open in Finder") { model.actions?.openFolder() }
-                Button("Choose Folder…") { model.chooseFolder() }
-                if preferences.values.folder != nil {
-                    Button("Use Default Folder") { preferences.values.folder = nil }
+            if model.mode == .recording { Spacer(minLength: 0) }
+            if model.mode == .recording || preferences.values.afterCapture != .copyOnly {
+                Menu {
+                    Button("Open in Finder") { model.actions?.openFolder() }
+                    Button("Choose Folder…") { model.chooseFolder() }
+                    if preferences.values.folder != nil {
+                        Button("Use Default Folder") { preferences.values.folder = nil }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder").accessibilityHidden(true)
+                        Text(preferences.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    }
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "folder").accessibilityHidden(true)
-                    Text(preferences.folder.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption2).accessibilityHidden(true)
-                }
-                .frame(maxWidth: 132, alignment: .trailing)
+                .frame(maxWidth: model.mode == .recording ? 216 : .infinity, alignment: .trailing)
+                .accessibilityLabel("Save folder, \(preferences.folder.lastPathComponent)")
+                .help(preferences.folder.path)
+            } else {
+                Spacer(minLength: 0)
+                Text("Temporary file").foregroundStyle(.secondary).font(.callout)
+                    .help("macOS may keep a temporary copy until it clears the folder.")
             }
-            .accessibilityLabel("Save folder, \(preferences.folder.lastPathComponent)")
-            .help(preferences.folder.path)
         }
-        .font(.callout)
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .foregroundStyle(.secondary)
+        .controlSize(.regular)
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
     }
 }
 
@@ -286,8 +279,9 @@ private struct RecordingQuickSettings: View {
         VStack(spacing: 11) {
             HStack {
                 HStack(spacing: 5) {
-                    Image(systemName: "video")
-                    Text("Recording preview").fontWeight(.medium)
+                    Image(systemName: "video").accessibilityHidden(true)
+                    Text("Video").fontWeight(.medium)
+                    Text("(Preview)").foregroundStyle(.secondary).font(.callout)
                 }
                 .help("Recording is in preview. Test your audio setup before a long session.")
                 Spacer()
@@ -346,7 +340,7 @@ private struct UnfinishedNotice: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(count == 1 ? "1 unfinished capture" : "\(count) unfinished captures")
                     .font(.callout.weight(.medium))
-                Text("Left by an interrupted session. It may be incomplete.")
+                Text("Check the files before using them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -371,7 +365,7 @@ private struct LatestCapture: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Last \(media.isImage ? "screenshot" : "recording")\(media.isSaved ? "" : " · not saved")")
+                        Text("Last \(media.isImage ? "screenshot" : "recording")\(media.isSaved ? "" : " · temporary")")
                             .font(.callout.weight(.medium))
                         Text("\(media.pixels.description)  ·  \(media.sizeText)").font(.caption).foregroundStyle(.secondary)
                     }
@@ -463,9 +457,9 @@ private struct ScreenAccessCard: View {
                 Image(systemName: "lock.shield").foregroundStyle(Color.accentColor)
             }
             Text(denied
-                 ? "Turn on SnapShadows in Screen & System Audio Recording, then return here. Window capture works without it."
-                 : "macOS asks once before SnapShadows can capture a region or display. Window capture uses the system picker instead.")
-                .font(.caption)
+                 ? "Enable SnapShadows in Screen & System Audio Recording. You can still capture a window."
+                 : "Regions and displays need screen access. You can choose a window without it.")
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -474,15 +468,16 @@ private struct ScreenAccessCard: View {
                         .accessibilityIdentifier("permission.openSettings")
                 } else {
                     Button("Allow…") { permissions.requestScreen() }
+                        .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("permission.request")
                 }
                 Button("Check Again") { permissions.refresh() }
             }
-            .controlSize(.small)
+            .controlSize(.regular)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color(nsColor: .quaternaryLabelColor).opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 }
@@ -518,7 +513,7 @@ private struct RecentCaptures: View {
                     }
                     .font(.callout)
                     .padding(.horizontal, 8)
-                    .frame(height: 28)
+                    .frame(height: 30)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HoverRow())

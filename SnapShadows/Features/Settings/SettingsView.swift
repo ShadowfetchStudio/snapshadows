@@ -24,15 +24,16 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Storage") {
+            Section("Save location") {
                 HStack(spacing: 12) {
                     Image(systemName: "folder.fill")
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Color.accentColor)
-                        .font(.largeTitle)
+                        .font(.title)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(preferences.folder.lastPathComponent).fontWeight(.medium).lineLimit(1)
+                        Text(preferences.folder.lastPathComponent).fontWeight(.medium)
+                            .lineLimit(1).truncationMode(.middle)
                         Text((preferences.folder.path as NSString).abbreviatingWithTildeInPath)
                             .font(.caption)
                             .lineLimit(1)
@@ -41,6 +42,8 @@ private struct GeneralSettings: View {
                     }.help(preferences.folder.path)
                     Spacer()
                     Button("Choose…") { model.chooseFolder() }
+                        .fixedSize()
+                        .accessibilityLabel("Choose capture folder")
                     Menu {
                         Button("Open in Finder") { model.actions?.openFolder() }
                         Button("Use Default Folder") { preferences.values.folder = nil }
@@ -52,6 +55,7 @@ private struct GeneralSettings: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .accessibilityLabel("Folder options")
+                    .help("Open the folder in Finder or restore the default location")
                 }
                 .padding(.vertical, 4)
             }
@@ -62,12 +66,12 @@ private struct GeneralSettings: View {
                         Text(value.label).tag(value)
                     }
                 }
-                Picker("Show preview", selection: $preferences.values.preview) {
+                Picker("Preview", selection: $preferences.values.preview) {
                     ForEach(PreviewStyle.allCases, id: \.self) { style in
                         Text(style.label).tag(style)
                     }
                 }
-                Picker("Timer", selection: $preferences.values.delay) {
+                Picker("Capture delay", selection: $preferences.values.delay) {
                     ForEach(CaptureDelay.allCases, id: \.self) { delay in
                         Text(delay.label).tag(delay)
                     }
@@ -76,8 +80,8 @@ private struct GeneralSettings: View {
                 Text("Capture")
             } footer: {
                 Text(preferences.values.afterCapture == .copyOnly
-                     ? "Clipboard-only screenshots aren’t saved. Use Save in the preview to keep one. Recordings are always saved."
-                     : "Recordings are always saved to the folder above.")
+                     ? "Clipboard screenshots also use temporary files on disk. macOS decides when to clear them. Recordings always go to the selected folder."
+                     : "Recordings always go to the selected folder.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -87,11 +91,15 @@ private struct GeneralSettings: View {
                         Text("\(format.name)  ·  \(format.detail)").tag(format)
                     }
                 }
-                TextField("File name", text: $preferences.values.filenamePattern, prompt: Text(FileNaming.standardPattern))
+                TextField("File name pattern", text: $preferences.values.filenamePattern, prompt: Text(FileNaming.standardPattern))
                     .accessibilityHint("Use the tokens listed below")
                 LabeledContent("Example") {
-                    Text(example).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    let filename = example
+                    Text(filename)
+                        .monospacedDigit()
+                        .lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled)
+                        .help(filename)
                 }
             } header: {
                 Text("Files")
@@ -100,8 +108,9 @@ private struct GeneralSettings: View {
                     Text(FileNaming.tokens.map { "\($0.token) \($0.meaning)" }.joined(separator: " · "))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button("Reset") { preferences.values.filenamePattern = FileNaming.standardPattern }
-                        .controlSize(.small)
+                    Button("Reset Name") { preferences.values.filenamePattern = FileNaming.standardPattern }
+                        .fixedSize()
+                        .accessibilityLabel("Reset file name pattern")
                         .disabled(preferences.values.filenamePattern == FileNaming.standardPattern)
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -120,7 +129,7 @@ private struct RecordingSettings: View {
 
     var body: some View {
         Form {
-            Section("Video") {
+            Section {
                 Picker("Resolution", selection: $preferences.values.video.preset) {
                     ForEach(VideoPreset.allCases, id: \.self) { preset in
                         Text("\(preset.label)  ·  \(preset.detail)").tag(preset)
@@ -131,29 +140,31 @@ private struct RecordingSettings: View {
                         Text(rate.label).tag(rate)
                     }
                 }
-                LabeledContent("Format", value: "H.264  ·  QuickTime movie")
+                LabeledContent("Format", value: "QuickTime movie (H.264)")
+            } header: {
+                Text("Video")
+            } footer: {
+                Text("Native fits within 4096 × 2304. Video keeps its proportions and never scales up. At 60 fps, files can be larger.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
             Section("Pointer") {
-                Toggle("Show the pointer", isOn: $preferences.values.video.cursor)
+                Toggle("Show pointer", isOn: $preferences.values.video.cursor)
                 Toggle("Highlight clicks", isOn: $preferences.values.video.showClicks)
                     .disabled(!preferences.values.video.cursor)
+                    .help("Show the pointer to highlight clicks in recordings")
             }
+
             Section {
-                Toggle("System audio", isOn: $preferences.values.video.systemAudio)
-                Toggle("Default microphone", isOn: $preferences.values.video.microphone)
+                Toggle("Record system audio", isOn: $preferences.values.video.systemAudio)
+                Toggle("Record default microphone", isOn: $preferences.values.video.microphone)
             } header: {
                 Text("Audio")
             } footer: {
-                Text("Both are off by default. SnapShadows never records its own sounds. Make a short test recording before an important session.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Text("The selected area fits inside the chosen resolution without stretching and is never enlarged. Native keeps the source size up to 4096 × 2304. 60 fps doubles the work for the encoder and the file size for busy content.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text("System audio excludes sounds from SnapShadows.")
             }
         }
+        .toggleStyle(.switch)
     }
 }
 
@@ -182,6 +193,7 @@ private struct ShortcutSettings: View {
                         }
                         .labelsHidden()
                         .frame(width: 87)
+                        .help(shortcuts.shortcut(action).modifiers.name)
                         .disabled(!shortcuts.shortcut(action).enabled)
 
                         Picker("\(action.name) key", selection: binding(action, \.key)) {
@@ -192,16 +204,24 @@ private struct ShortcutSettings: View {
                         .disabled(!shortcuts.shortcut(action).enabled)
                     }
                 }
+            } header: {
+                HStack(spacing: 10) {
+                    Text("Action")
+                    Spacer()
+                    Text("Modifiers").frame(width: 87)
+                    Text("Key").frame(width: 61)
+                }
             }
             HStack {
                 Text(shortcuts.conflicts.isEmpty
-                     ? "Shortcuts work while other apps are active. Keys use US keyboard positions."
+                     ? "Shortcuts work across apps and use U.S. key positions."
                      : "Choose a different combination for each marked shortcut.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
                 Button("Restore Defaults") { shortcuts.reset() }
+                    .accessibilityLabel("Restore default shortcuts")
             }
         }
     }
@@ -225,32 +245,39 @@ private struct PrivacySettings: View {
 
     var body: some View {
         Form {
-            Section("Permissions") {
+            Section {
                 row("Screen & System Audio", symbol: "display", granted: permissions.screenAllowed,
                     status: screenStatus,
                     action: permissions.screenAccess == .notRequested ? "Allow…" : "Open Settings…") {
                     if permissions.screenAccess == .notRequested { permissions.requestScreen() }
                     else { permissions.openPrivacy(microphone: false) }
                 }
-                row("Microphone", symbol: "mic", granted: permissions.microphoneStatus == .authorized,
-                    status: permissions.microphoneLabel, action: "Manage…") {
-                    permissions.openPrivacy(microphone: true)
+            } header: {
+                Text("Screen capture")
+            } footer: {
+                if !permissions.screenAllowed {
+                    Text("In System Settings, go to Privacy & Security → Screen & System Audio Recording. Turn on SnapShadows and reopen it if prompted.")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("To enable capture, select SnapShadows in System Settings → Privacy & Security → Screen & System Audio Recording. Reopen SnapShadows if macOS asks.")
-                    Text("Microphone access is requested only when you start a recording with the microphone on.")
+                row("Microphone", symbol: "mic", granted: permissions.microphoneStatus == .authorized,
+                    status: permissions.microphoneLabel, action: "Open Settings…") {
+                    permissions.openPrivacy(microphone: true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
-                HStack {
-                    Label("Captures stay on your Mac.", systemImage: "lock")
-                    Spacer()
-                    Button("Check Again") { permissions.refresh() }
-                }
+            } header: {
+                Text("Optional access")
+            } footer: {
+                Text("SnapShadows asks for access when you first record with the microphone on.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                Label("SnapShadows doesn’t upload captures.", systemImage: "lock")
+                Spacer()
+                Button("Check Again") { permissions.refresh() }
+                    .accessibilityLabel("Check permissions again")
             }
         }
     }
@@ -258,8 +285,8 @@ private struct PrivacySettings: View {
     private var screenStatus: String {
         switch permissions.screenAccess {
         case .allowed: "Allowed"
-        case .denied: "Off. Turn it on in System Settings."
-        case .notRequested: "Not requested yet"
+        case .denied: "Denied"
+        case .notRequested: "Not requested"
         }
     }
 
@@ -267,12 +294,18 @@ private struct PrivacySettings: View {
                      perform: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.title2).frame(width: 28).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).fontWeight(.medium)
-                Label(status, systemImage: granted ? "checkmark.circle.fill" : "circle")
-                    .font(.caption)
-                    .foregroundStyle(granted ? Color.green : Color.secondary)
+                HStack(spacing: 4) {
+                    Image(systemName: granted ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(granted ? Color.green : Color.secondary)
+                        .accessibilityHidden(true)
+                    Text(status).foregroundStyle(.secondary)
+                }
+                .font(.callout)
             }
+            .accessibilityElement(children: .combine)
             Spacer()
             Button(action, action: perform).accessibilityLabel("\(action.replacingOccurrences(of: "…", with: "")) for \(title)")
         }

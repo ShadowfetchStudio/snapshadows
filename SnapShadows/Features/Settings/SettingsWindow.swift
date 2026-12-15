@@ -49,6 +49,12 @@ final class SettingsWindow: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         item.image = NSImage(systemSymbolName: section.symbol, accessibilityDescription: section.name)
         item.label = section.name
+        item.toolTip = switch section {
+        case .general: "Choose where and how to save captures"
+        case .recording: "Adjust video, pointer and audio settings"
+        case .shortcuts: "Change keyboard shortcuts"
+        case .privacy: "Check screen and microphone permissions"
+        }
         item.target = self
         item.action = #selector(selected(_:))
         return item

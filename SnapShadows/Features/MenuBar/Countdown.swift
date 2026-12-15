@@ -42,11 +42,13 @@ final class Countdown {
 
 private struct CountdownView: View {
     let capture: CaptureCoordinator
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: capture.request?.mode.symbol ?? "timer")
                 .font(.title3)
+                .accessibilityHidden(true)
             Text(capture.phase.label).font(.headline).monospacedDigit()
             Spacer()
             Button("Cancel") { capture.cancel() }
@@ -54,6 +56,7 @@ private struct CountdownView: View {
         }
         .padding(.horizontal, 14)
         .frame(width: 244, height: 56)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(opaque ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
