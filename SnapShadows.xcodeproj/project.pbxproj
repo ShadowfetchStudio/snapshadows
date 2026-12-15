@@ -21,6 +21,7 @@
 		7131FDB3E9A9D93B3F19A780 /* PreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7AF41C2C0A8A69B95A2565F /* PreferenceStore.swift */; };
 		71CA19F5DB085717A207C72F /* MediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6418EE62DF9040EDFDFDD6 /* MediaStore.swift */; };
 		7997007FE56B7B161B9C6A04 /* GeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C11E2CB47E767BAA3B64543 /* GeometryTests.swift */; };
+		7DE8DA943C6E5FCDCF68B44F /* LaunchMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 705A48A2F1AB867563C53E06 /* LaunchMetrics.swift */; };
 		81A51DE3A54678FCA38C8097 /* SelectionOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F09FFB623BF8CF4C2DB35FA /* SelectionOverlay.swift */; };
 		843ABD548462B774169DB2F1 /* InterfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E36142E37912F24E925CEB /* InterfaceTests.swift */; };
 		85FC6C454DD9A7050A6A54AC /* CaptureLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF95965025F02192EDE4093E /* CaptureLifecycle.swift */; };
@@ -64,6 +65,7 @@
 		549C9E605D689F42499BD66C /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		5BF44200E8EF3E65FA8A9580 /* PreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesTests.swift; sourceTree = "<group>"; };
 		6B5303EB9671AE1E716AFF98 /* CoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoordinatorTests.swift; sourceTree = "<group>"; };
+		705A48A2F1AB867563C53E06 /* LaunchMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchMetrics.swift; sourceTree = "<group>"; };
 		74EF7ED7C3597F1D6339D090 /* PreviewWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewWindow.swift; sourceTree = "<group>"; };
 		82A39CFB8D61A2CD17D3E0DE /* TargetSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetSelector.swift; sourceTree = "<group>"; };
 		8D85AE9D65F6235B0D150141 /* SnapShadows.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnapShadows.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,6 +111,7 @@
 			children = (
 				FF607532297401A9EF9D0EC1 /* AppDelegate.swift */,
 				CF6C0944CCCF5574D045CDE8 /* AppModel.swift */,
+				705A48A2F1AB867563C53E06 /* LaunchMetrics.swift */,
 				549C9E605D689F42499BD66C /* Preferences.swift */,
 				C7AF41C2C0A8A69B95A2565F /* PreferenceStore.swift */,
 				EE9CA231C6FF6A0B9715248D /* SnapShadowsApp.swift */,
@@ -354,6 +357,7 @@
 				C22EA779C0ECA1307307F23B /* CapturePopover.swift in Sources */,
 				1B80F8E408D70467BD1DD60A /* Countdown.swift in Sources */,
 				08A7D13C162FAEDDEAEA3F7B /* Geometry.swift in Sources */,
+				7DE8DA943C6E5FCDCF68B44F /* LaunchMetrics.swift in Sources */,
 				71CA19F5DB085717A207C72F /* MediaStore.swift in Sources */,
 				470538CADC292E445534EF28 /* MovieInspector.swift in Sources */,
 				5437D4308657390A07FFDAA7 /* Permissions.swift in Sources */,

@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             UserDefaults.standard.set(true, forKey: "didShowWelcome")
             status?.show()
         }
+        LaunchMetrics.mark("did-finish-launching")
+        DispatchQueue.main.async { LaunchMetrics.mark("first-run-loop") }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
