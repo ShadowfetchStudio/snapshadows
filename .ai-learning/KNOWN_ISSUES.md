@@ -14,3 +14,9 @@
 ## 0.2.3
 
 A single first-launch sample was slower. See [repeat measurements](PERFORMANCE_BASELINE.md). Real VoiceOver, long audio recordings, mixed-scale displays, external receivers and Gatekeeper on a fresh Mac remain open. Automatic copying may already have placed a full image on the clipboard before cropping.
+
+## First batch (branch improve/first-batch)
+
+- Capture on mouse release is covered by unit tests of the decision function only. The overlay itself (`SelectorCanvas`, private AppKit view) has not been driven by hand or by a UI test: Shift latching through `flagsChanged`, the window closing inside `mouseUp`, the cursor after capture, and multi-display/Retina behaviour are unverified.
+- Shift during a drag previously did nothing; it now means "adjust first". Shift still gives ten-point arrow steps afterwards. Space during a drag still replaces the outline with the centered selection (unchanged).
+- CI risk: the workflow uses the `xcode-27` hosted image and `/Applications/Xcode_27.1.app` (the toolchain this repo is built with locally). It has not run yet. If that label is unavailable to the repository's plan or Xcode 27.1 is removed from the image, the job will not start or fail at toolchain selection; fall back to `macos-26` with Xcode 26.x, which may report different Swift 6.x diagnostics under warnings-as-errors. Hosted runners have no screen-recording permission; current tests do not need it, but a future test that does would fail only in CI.

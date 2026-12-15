@@ -28,3 +28,14 @@ Not executed in cycle 2: any click-through of the running app UI (floating previ
 ## 0.2.3 (6)
 
 49 baseline tests passed, then 56 candidate tests passed. Six generated-window movies decoded. Compared a live 107 × 77 export pixel by pixel. Verified isolated installation, upgrade and signed ZIP extraction. [Details and limits](../docs/ENGINEERING-0.2.3.md).
+
+## First batch (improve/first-batch)
+
+| Date | Commit | Suite | Result |
+| --- | --- | --- | --- |
+| 2026-12-15 | 0b7405e baseline | scripts/test.sh (XCTest Debug) | 56 passed, 0 failed |
+| 2026-12-15 | 2500619 | scripts/test.sh | 60 passed, 0 failed, 0 compiler warnings |
+| 2026-12-15 | a08b7b5 | scripts/build.sh (Release, warnings are errors) | succeeded, codesign --verify passed, 0 compiler warnings |
+| 2026-12-15 | a08b7b5 + docs | scripts/test.sh (second run) | 60 passed, 0 failed, 0 compiler warnings |
+
+Not executed: the region overlay by hand (no GUI interaction with the owner's screen), check-capture.sh, the CI workflow on GitHub.

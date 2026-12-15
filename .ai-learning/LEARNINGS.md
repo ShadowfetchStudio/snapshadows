@@ -25,3 +25,9 @@
 - A pure "decide" function for Quit (`TerminationPlan`) keeps `applicationShouldTerminate` testable; skip modal questions after `willPowerOffNotification`.
 - Install script pattern: build → sign (team identity found by certificate OU, else ad hoc) → verify → copy to a hidden staging name in the same folder → rename old to `.previous` → rename staging into place → delete `.previous`; refuse when the destination's binary is running unless `--force`.
 - Floating review card: `NSPanel` with `.nonactivatingPanel`, `becomesKeyOnlyIfNeeded`, hover pauses auto-dismiss, fade-only animation under Reduce Motion.
+
+## First batch (2026-12-15)
+
+- Mouse-up policy for the region overlay lives in a pure `SelectionRelease.decide`; the private AppKit canvas only reports the gesture (draw/move/resize) and whether Shift was seen. Latch modifiers across `mouseDown`, `mouseDragged` and `flagsChanged`: people often lift the modifier a moment before the button.
+- After `accept()` closes the overlay from inside `mouseUp`, do not call `NSCursor.set()`; the crosshair would stick over the app underneath until the pointer moves.
+- GitHub's `runner` context is not available in `jobs.<id>.env`, only in step-level `env`/`run`. Hosted Xcode images are labelled `xcode-NN` (e.g. `xcode-27`), separate from `macos-NN`.

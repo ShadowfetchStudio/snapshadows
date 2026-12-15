@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Capture a screenshot region as soon as you release the mouse, like ⌘⇧4. Hold Shift while dragging to keep the outline and adjust it first. Turn this off in Settings → General → Capture when I release the mouse. Recording regions still wait for Record, and clicks or selections under 2 points never capture.
+- Run the tests and the Release build (warnings are errors) on GitHub Actions for every push and pull request.
+
 ## 0.2.3 (6) · local candidate
 
 - Drag, move and resize a crop in the fitted preview. Save a separate PNG with ⌘S or share or copy just the selected pixels. The original remains unchanged.

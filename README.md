@@ -51,7 +51,7 @@ On first launch the panel explains screen access. Click **Allow…** and macOS a
 
 1. Choose **Screenshot**, then select **No delay** or a 3, 5, or 10 second timer. The countdown starts after you confirm the target.
 2. Choose what to capture. For a window, use the macOS picker. For a display, click the screen you want.
-3. For a region, drag to select, then move or resize the outline. Press **Return** to confirm or **Escape** to cancel. **Space** creates a centered selection. Use the arrow keys to move it, **Option** with arrows to resize, and **Shift** for larger steps. **Tab** changes displays.
+3. For a region, drag across the area. The screenshot is taken when you release the mouse. To adjust first, hold **Shift** while dragging: the outline stays so you can move or resize it, then press **Return** or click **Capture**. **Escape** cancels. **Space** creates a centered selection. Use the arrow keys to move it, **Option** with arrows to resize, and **Shift** for larger steps. **Tab** changes displays. Turn off **Capture when I release the mouse** in **Settings → General** to always confirm. Recording regions always wait for **Record**.
 4. A floating preview appears in the corner: **Copy**, **Show in Finder** (or **Save** for a clipboard-only shot), **Move to Trash**, or drag it into another app. Click it to open the full preview window. It hides by itself after a few seconds unless you hover, focus a control or confirm a Trash action; Escape or the close button dismisses it.
 
 Choose what happens after a screenshot in the panel or **Settings → General**: **Save**, **Save + Copy**, or **Clipboard** only. Clipboard-only shots are not written to your folder until you click **Save**. Recordings are always saved.
@@ -112,7 +112,7 @@ While SnapShadows is active (panel, settings or preview open):
 
 ## Development
 
-Run `./scripts/test.sh` for XCTest. Add `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to export the interface renders from XCTest attachments with Python 3 and Xcode’s xcresulttool (light, dark, Increase Contrast) as PNG files. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled at every resolution, 30 and 60 fps, and prints the measured output; set `PROBE_LONG_SECONDS=60` to add a longer 1080p run. Test media stays under `.build/Probe` unless an output directory is supplied. Set `SNAPSHADOWS_LAUNCH_LOG=1` to print launch timing to standard error.
+Run `./scripts/test.sh` for XCTest. GitHub Actions (`.github/workflows/ci.yml`) runs the same script and the Release build (`./scripts/build.sh`, warnings are errors) on every push and pull request. Add `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to export the interface renders from XCTest attachments with Python 3 and Xcode’s xcresulttool (light, dark, Increase Contrast) as PNG files. On a Mac with a graphical session, `./scripts/check-capture.sh` records an animated test window with sound disabled at every resolution, 30 and 60 fps, and prints the measured output; set `PROBE_LONG_SECONDS=60` to add a longer 1080p run. Test media stays under `.build/Probe` unless an output directory is supplied. Set `SNAPSHADOWS_LAUNCH_LOG=1` to print launch timing to standard error.
 
 Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause and replay are outside this preview.
 

@@ -20,3 +20,13 @@ Next: IMPROVEMENT_BACKLOG items 1–3. The new UI flows have only been verified 
 ## 0.2.3 (6) · 15 December 2026
 
 Local candidate c5839c5. [Engineering report](../docs/ENGINEERING-0.2.3.md) and [workspace review](REVIEW-0.2.3.md). No public release or system install this cycle. Next reproduce the first-launch delta, then test fresh consent, window focus and actual paste on a clean account. Preserve recovery files and never assume a crop removes a previously copied original.
+
+## First batch · 15 December 2026 · branch improve/first-batch (not merged, not pushed)
+
+Worktree `scratch/fb-snapshadows` from main 0b7405e. Built the owner-approved first batch:
+- **Capture on mouse release.** A finished screenshot region drag captures on mouse-up. Shift held at any time during the drag (latched in `SelectorCanvas.holdingAdjust`, also read at mouse-up) keeps today's adjust mode. Recording regions, move/resize drags, Space-centered selections and selections under 2 points never auto-capture. Rule: `SelectionRelease.decide` in Geometry.swift. Setting: `Preferences.Values.captureOnRelease` (default on, decoded with `decodeIfPresent`), Settings → General → Capture toggle, passed via `CaptureRequest.captureOnRelease` to `SelectionOverlay`.
+- **CI.** `.github/workflows/ci.yml` runs `scripts/test.sh` and `scripts/build.sh` on `xcode-27` with Xcode 27.1. Not yet run on GitHub.
+
+Tests: 56 baseline → 60 (3 decision tests in GeometryTests, 1 preference test). No version bump; CHANGELOG has an Unreleased entry.
+
+Next: a hands-on pass of the overlay on a real screen (release captures, Shift keeps the outline, recordings still confirm, the setting off restores the old flow, multi-display and Retina), then the first CI run on GitHub after the owner pushes.

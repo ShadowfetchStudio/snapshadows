@@ -63,3 +63,12 @@ Reviewed 2026-12-15. These are published workflows and individual reports, not d
 - [CleanShot X](https://cleanshot.com/features) makes post-capture actions available in an overlay and allows reopening it. [TechRadar’s review](https://www.techradar.com/reviews/cleanshot-x-for-mac-review) also calls out the overlay. Recovery from accidental dismissal matters. SnapShadows can reopen saved captures in Recent, but temporary captures have different recovery limits.
 - [Shottr’s guide](https://shottr.cc/kb/scrollingcapture) describes selecting the desired portion in its editor. [Its shortcut guidance](https://shottr.cc/kb/shortcuts) highlights local keyboard control. In SnapShadows the fitted screenshot itself accepts a drag.
 - [A Mac user’s workflow discussion](https://www.reddit.com/r/macapps/comments/1inmmu1) describes repeated switching to Preview before copying annotations. This motivated testing a smaller, frequent edit. Crop covers extraction only. Annotations still require a different tool.
+
+## Change note · capture on mouse release · 2026-12-15 (branch improve/first-batch)
+
+No new score. This is a workflow change recorded for the next review; every category stays at the previous judgment until measured.
+
+- Workflow efficiency (pending measurement): by code path, a region screenshot drops from drag → Return/double-click/Capture to drag → release, one action fewer per capture for returning users. This matches the published defaults of ⌘⇧4, CleanShot X and Shottr. No human timing was taken.
+- Usability (pending): adjusting first now needs Shift during the drag, or the General setting turned off. The empty overlay says "Drag to capture a region · Hold Shift to adjust first" and the accessibility help says the same. Discoverability for people used to the confirm step is untested.
+- Reliability: the decision is a pure function (`SelectionRelease.decide`) with tests for tiny/accidental selections, Shift, the setting, recordings, move/resize and Space-centered selections. Not exercised by hand in the GUI.
+- Engineering: CI added (`.github/workflows/ci.yml`), not yet run on GitHub.
