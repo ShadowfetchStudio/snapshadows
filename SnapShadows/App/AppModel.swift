@@ -53,6 +53,8 @@ final class AppModel {
             guard capture.isIdle else { return }
             self.mode = mode
             start(target)
+        } else if capture.phase.isCancellable {
+            capture.cancel()
         } else {
             capture.stop()
         }

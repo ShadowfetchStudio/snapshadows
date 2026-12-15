@@ -119,7 +119,17 @@ private final class SelectorCanvas: NSView {
     private let target: CaptureTarget
     private let mode: CaptureMode
     private var drag: Drag?
-    private var selection: CGRect? { didSet { needsDisplay = true } }
+    private var selection: CGRect? {
+        didSet {
+            needsDisplay = true
+            guard let selection, let size = try? PixelSize(points: selection.size, scale: screen.backingScaleFactor) else {
+                setAccessibilityValue(nil)
+                return
+            }
+            setAccessibilityValue("\(size.width) by \(size.height) pixels")
+            if drag == nil { NSAccessibility.post(element: self, notification: .valueChanged) }
+        }
+    }
     private var acceptRect = CGRect.zero
     private var cancelRect = CGRect.zero
     private var tracking: NSTrackingArea?

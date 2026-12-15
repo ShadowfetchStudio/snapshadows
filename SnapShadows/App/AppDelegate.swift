@@ -56,11 +56,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         model.capture.interrupt("Recording stopped because the Mac went to sleep.")
     }
 
-    @objc private func deviceRemoved(_ notification: Notification) {
-        guard model.capture.request?.video.microphone == true,
-              let device = notification.object as? AVCaptureDevice,
-              device.hasMediaType(.audio), AVCaptureDevice.default(for: .audio) == nil else { return }
-        model.capture.interrupt("The microphone disconnected.")
+    @objc nonisolated private func deviceRemoved(_ notification: Notification) {
+        guard let device = notification.object as? AVCaptureDevice, device.hasMediaType(.audio) else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.model.capture.request?.mode == .recording,
+                  self.model.capture.request?.video.microphone == true,
+                  AVCaptureDevice.default(for: .audio) == nil else { return }
+            self.model.capture.interrupt("The microphone disconnected.")
+        }
     }
 
     private func didChangeCapture() {

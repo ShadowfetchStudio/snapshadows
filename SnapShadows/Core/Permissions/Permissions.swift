@@ -46,8 +46,12 @@ final class Permissions: PermissionChecking {
 
     func authorize(_ request: CaptureRequest) async throws {
         refresh()
-        if !screenAllowed && !defaults.bool(forKey: Self.requestedKey) { requestScreen() }
-        guard screenAllowed else { throw CaptureIssue.screenPermission }
+        // Window captures use the system picker and its user-approved filter.
+        // Only custom display and region selection need broad screen access.
+        if request.target != .window {
+            if !screenAllowed && !defaults.bool(forKey: Self.requestedKey) { requestScreen() }
+            guard screenAllowed else { throw CaptureIssue.screenPermission }
+        }
         if request.mode == .recording && request.video.microphone {
             if microphoneStatus == .notDetermined {
                 _ = await AVCaptureDevice.requestAccess(for: .audio)

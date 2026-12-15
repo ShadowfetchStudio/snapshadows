@@ -55,6 +55,16 @@ struct Shortcut: Codable, Hashable, Sendable {
             }
         }
 
+        var eventFlags: NSEvent.ModifierFlags {
+            switch self {
+            case .optionShift: [.option, .shift]
+            case .controlOption: [.control, .option]
+            case .commandOption: [.command, .option]
+            case .controlShift: [.control, .shift]
+            case .controlOptionShift: [.control, .option, .shift]
+            }
+        }
+
         var name: String {
             switch self {
             case .optionShift: "Option Shift"
@@ -89,6 +99,7 @@ final class Shortcuts {
     @ObservationIgnored private let defaults: any PreferenceStore
     @ObservationIgnored private var registrations: [ShortcutAction: EventHotKeyRef] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
+    @ObservationIgnored private var localMonitor: Any?
     @ObservationIgnored var onAction: ((ShortcutAction) -> Void)?
     private static let defaultsKey = "shortcuts.v1"
     private static let signature: OSType = 0x534E4150 // SNAP
@@ -143,9 +154,33 @@ final class Shortcuts {
             return
         }
         registerAll()
+        // Menu commands and focused controls can receive a local key-down instead of
+        // an application hot-key event. Both routes use the same conflict rules.
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard !event.isARepeat else { return event }
+            let code = event.keyCode
+            let flags = event.modifierFlags
+            let handled = MainActor.assumeIsolated {
+                guard let self, let action = self.action(for: code, flags: flags) else { return false }
+                self.onAction?(action)
+                return true
+            }
+            return handled ? nil : event
+        }
+    }
+
+    func action(for keyCode: UInt16, flags: NSEvent.ModifierFlags) -> ShortcutAction? {
+        let modifiers = flags.intersection([.control, .option, .command, .shift])
+        return ShortcutAction.allCases.first { action in
+            let value = shortcut(action)
+            return value.enabled && !conflicts.contains(action)
+                && value.modifiers.eventFlags == modifiers && Shortcut.codes[value.key] == UInt32(keyCode)
+        }
     }
 
     func uninstall() {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        localMonitor = nil
         clearRegistrations()
         if let handler { RemoveEventHandler(handler) }
         handler = nil

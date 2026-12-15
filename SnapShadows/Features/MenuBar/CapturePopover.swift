@@ -17,7 +17,10 @@ struct CapturePopover: View {
         }
         .frame(width: 358)
         .fixedSize(horizontal: false, vertical: true)
-        .onExitCommand { model.actions?.dismissPanel() }
+        .onExitCommand {
+            if model.capture.phase.isCancellable { model.capture.cancel() }
+            else { model.actions?.dismissPanel() }
+        }
     }
 
     private var header: some View {

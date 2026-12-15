@@ -75,12 +75,10 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
                 finalizing: @escaping @MainActor (String?) -> Void) async throws -> MovieInfo {
         guard stream == nil, !gate.completed else { throw CaptureIssue.invalidMovie }
         let recordingConfig = SCRecordingOutputConfiguration()
-        guard recordingConfig.availableOutputFileTypes.contains(.mov),
-              recordingConfig.availableVideoCodecTypes.contains(.h264) else {
-            throw CaptureIssue.unsupportedOutput
-        }
+        guard recordingConfig.availableOutputFileTypes.contains(.mov) else { throw CaptureIssue.unsupportedOutput }
         recordingConfig.outputURL = file.url
         recordingConfig.outputFileType = .mov
+        guard recordingConfig.availableVideoCodecTypes.contains(.h264) else { throw CaptureIssue.unsupportedOutput }
         recordingConfig.videoCodecType = .h264
         let config = try target.configuration(video: options)
         let expected = PixelSize(width: config.width, height: config.height)

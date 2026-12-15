@@ -50,6 +50,20 @@ final class PreferencesTests: XCTestCase {
     }
 
     @MainActor
+    func testKeyboardEventsRequireExactModifiersAndEnabledBindings() {
+        let shortcuts = Shortcuts(defaults: MemoryPreferences())
+        XCTAssertEqual(shortcuts.action(for: 19, flags: [.option, .shift, .capsLock]), .captureRegion)
+        XCTAssertEqual(shortcuts.action(for: 29, flags: [.option, .shift]), .stop)
+        XCTAssertNil(shortcuts.action(for: 19, flags: [.option]))
+        XCTAssertNil(shortcuts.action(for: 19, flags: [.command, .option, .shift]))
+        shortcuts.change(.captureWindow, to: shortcuts.shortcut(.captureRegion))
+        XCTAssertNil(shortcuts.action(for: 19, flags: [.option, .shift]))
+        shortcuts.change(.captureRegion, to: Shortcut(key: "A", enabled: false))
+        XCTAssertEqual(shortcuts.action(for: 19, flags: [.option, .shift]), .captureWindow)
+        XCTAssertNil(shortcuts.action(for: 0, flags: [.option, .shift]))
+    }
+
+    @MainActor
     func testPackagedAppMetadata() {
         let info = Bundle.main.infoDictionary
         XCTAssertEqual(info?["CFBundleIdentifier"] as? String, "studio.shadowfetch.snapshadows")

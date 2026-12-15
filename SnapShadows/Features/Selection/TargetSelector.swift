@@ -18,6 +18,7 @@ final class TargetSelector: TargetSelecting {
     func select(_ request: CaptureRequest) async throws -> ResolvedTarget {
         try Task.checkCancellation()
         if request.target == .window {
+            NSApp.activate()
             let system = WindowPicker()
             picker = system
             let filter = try await system.pick()
