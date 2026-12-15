@@ -21,3 +21,5 @@ dist/
 *.mp4
 *.partial
 *.partial.*
+*.profraw
+*.profdata

@@ -22,6 +22,7 @@
 		71CA19F5DB085717A207C72F /* MediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6418EE62DF9040EDFDFDD6 /* MediaStore.swift */; };
 		7997007FE56B7B161B9C6A04 /* GeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C11E2CB47E767BAA3B64543 /* GeometryTests.swift */; };
 		81A51DE3A54678FCA38C8097 /* SelectionOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F09FFB623BF8CF4C2DB35FA /* SelectionOverlay.swift */; };
+		843ABD548462B774169DB2F1 /* InterfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E36142E37912F24E925CEB /* InterfaceTests.swift */; };
 		85FC6C454DD9A7050A6A54AC /* CaptureLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF95965025F02192EDE4093E /* CaptureLifecycle.swift */; };
 		9B372CC36D2BE9CD56E947B0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B61C8B4AD4EAD4089B1262F4 /* Assets.xcassets */; };
 		9EA467CC6BB52BBF884C7EB4 /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CBBD2674E9ABC86B3D3C4F0 /* Shortcuts.swift */; };
@@ -33,6 +34,7 @@
 		C22EA779C0ECA1307307F23B /* CapturePopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CB27BAA8620B15F3775136 /* CapturePopover.swift */; };
 		C3B8245B3F84994E2F0C3BAA /* MediaStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4273A1E5D516BF5783A8AB6 /* MediaStoreTests.swift */; };
 		DCD461152D2BBCF5FB97B7B6 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18B3B04530CC91527FADF208 /* RecordingTests.swift */; };
+		DED6F72370216C9510BF8F02 /* CoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B5303EB9671AE1E716AFF98 /* CoordinatorTests.swift */; };
 		E82F54883D11FE1B50250681 /* SnapShadowsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE9CA231C6FF6A0B9715248D /* SnapShadowsApp.swift */; };
 		E93EF087185A2F709B965B04 /* TargetSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A39CFB8D61A2CD17D3E0DE /* TargetSelector.swift */; };
 		F5DA862F9BA4D9B2A0C992BE /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32BF3ABD279843F11BDE0A1 /* ScreenCapture.swift */; };
@@ -61,6 +63,7 @@
 		52255DD59115CCCD9E8B820D /* CaptureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureModels.swift; sourceTree = "<group>"; };
 		549C9E605D689F42499BD66C /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		5BF44200E8EF3E65FA8A9580 /* PreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesTests.swift; sourceTree = "<group>"; };
+		6B5303EB9671AE1E716AFF98 /* CoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoordinatorTests.swift; sourceTree = "<group>"; };
 		74EF7ED7C3597F1D6339D090 /* PreviewWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewWindow.swift; sourceTree = "<group>"; };
 		82A39CFB8D61A2CD17D3E0DE /* TargetSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetSelector.swift; sourceTree = "<group>"; };
 		8D85AE9D65F6235B0D150141 /* SnapShadows.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnapShadows.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -77,6 +80,7 @@
 		C8CB27BAA8620B15F3775136 /* CapturePopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePopover.swift; sourceTree = "<group>"; };
 		CF6C0944CCCF5574D045CDE8 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		DF95965025F02192EDE4093E /* CaptureLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureLifecycle.swift; sourceTree = "<group>"; };
+		E9E36142E37912F24E925CEB /* InterfaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceTests.swift; sourceTree = "<group>"; };
 		EE9CA231C6FF6A0B9715248D /* SnapShadowsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapShadowsApp.swift; sourceTree = "<group>"; };
 		F1FF46F59ECB273D89138752 /* Permissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Permissions.swift; sourceTree = "<group>"; };
 		FF607532297401A9EF9D0EC1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -115,7 +119,9 @@
 		21A88B4C465219AAC9236EBD /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				6B5303EB9671AE1E716AFF98 /* CoordinatorTests.swift */,
 				1C11E2CB47E767BAA3B64543 /* GeometryTests.swift */,
+				E9E36142E37912F24E925CEB /* InterfaceTests.swift */,
 				3F3B5D3E914B0F9A92093C2F /* LifecycleTests.swift */,
 				A4273A1E5D516BF5783A8AB6 /* MediaStoreTests.swift */,
 				5BF44200E8EF3E65FA8A9580 /* PreferencesTests.swift */,
@@ -370,7 +376,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DED6F72370216C9510BF8F02 /* CoordinatorTests.swift in Sources */,
 				7997007FE56B7B161B9C6A04 /* GeometryTests.swift in Sources */,
+				843ABD548462B774169DB2F1 /* InterfaceTests.swift in Sources */,
 				B70E73749F217CCCC6E0636A /* LifecycleTests.swift in Sources */,
 				C3B8245B3F84994E2F0C3BAA /* MediaStoreTests.swift in Sources */,
 				655B5B5258EFB5D330B19C4E /* PreferencesTests.swift in Sources */,
@@ -486,6 +494,7 @@
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
 				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_CODE_COVERAGE = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -512,6 +521,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;

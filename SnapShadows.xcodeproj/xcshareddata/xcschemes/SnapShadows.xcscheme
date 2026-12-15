@@ -70,8 +70,8 @@
       </CommandLineArguments>
       <EnvironmentVariables>
          <EnvironmentVariable
-            key = "SNAP_TEST_ROOT"
-            value = "$(PROJECT_TEMP_DIR)/TestMedia"
+            key = "TMPDIR"
+            value = "$(PROJECT_TEMP_DIR)/"
             isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>

@@ -21,6 +21,10 @@ settings:
     GENERATE_INFOPLIST_FILE: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
+  configs:
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      CLANG_ENABLE_CODE_COVERAGE: NO
 targets:
   SnapShadows:
     type: application
@@ -65,7 +69,7 @@ schemes:
       config: Debug
       gatherCoverageData: true
       environmentVariables:
-        SNAP_TEST_ROOT: "$(PROJECT_TEMP_DIR)/TestMedia"
+        TMPDIR: "$(PROJECT_TEMP_DIR)/"
       targets:
         - name: SnapShadowsTests
           parallelizable: false

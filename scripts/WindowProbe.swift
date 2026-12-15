@@ -78,6 +78,8 @@ struct WindowProbe {
         print("PNG \(still.pixels), \(still.byteCount) bytes")
         guard still.pixels == resolved.pixels else { throw CaptureIssue.pngEncoding }
 
+        try await checkRegion(window: window, source: source, available: shareable, folder: folder, store: store)
+
         let animation = Task { @MainActor in
             while !Task.isCancelled {
                 pattern.tick += 1
@@ -105,5 +107,45 @@ struct WindowProbe {
             print("MOV \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
             guard info.duration >= 1, info.audioTracks == 0 else { throw CaptureIssue.invalidMovie }
         }
+    }
+
+    /// Only include this process's test window. Do not fall back to an unfiltered display.
+    private static func checkRegion(window: NSWindow, source: SCWindow, available: SCShareableContent,
+                                    folder: URL, store: MediaStore) async throws {
+        guard let screen = window.screen, let id = screen.displayID,
+              let display = available.displays.first(where: { $0.displayID == id }) else {
+            print("Region check skipped. The process-only content list did not include a display.")
+            return
+        }
+        let frame = window.frame.intersection(screen.frame)
+        guard frame.width >= 320, frame.height >= 220,
+              frame.maxY == window.frame.maxY, frame.minX == window.frame.minX else {
+            print("Region check skipped. The upper-left marker is outside this display.")
+            return
+        }
+        let filter = SCContentFilter(display: display, including: [source])
+        filter.includeMenuBar = false
+        let selection = CGRect(x: frame.minX + 12, y: frame.maxY - 200, width: 300, height: 188)
+        let region = try DisplayRegion(displayID: id, screenFrame: screen.frame,
+                                       globalSelection: selection, scale: screen.backingScaleFactor)
+        let target = try ResolvedTarget(filter: filter, region: region, displayID: id)
+        let image = try await ScreenshotEngine().capture(target)
+        let result = try await store.savePNG(image, in: folder)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        func yellow(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            let scale = screen.backingScaleFactor
+            guard let color = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else {
+                return false
+            }
+            // Allow display-profile conversion while requiring a strong yellow signal.
+            let bright = min(color.redComponent, color.greenComponent)
+            return bright > 0.75 && bright - color.blueComponent > 0.45
+        }
+        // Both outer edges of the 64-point marker should now be exactly 52 points
+        // from the origin. A swapped Y axis, missed offset, or full-image fit will fail.
+        guard yellow(30, 30), yellow(51, 51), !yellow(53, 30), !yellow(30, 53) else {
+            throw CaptureIssue.recording("The crop did not place the marker at the expected coordinates.")
+        }
+        print("Region PNG \(result.pixels), verified upper-left marker at \(screen.backingScaleFactor)×.")
     }
 }

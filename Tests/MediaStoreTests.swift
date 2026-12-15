@@ -5,9 +5,7 @@ import XCTest
 enum TestFolder {
     static func make() throws -> URL {
         let manager = FileManager.default
-        let root = ProcessInfo.processInfo.environment["SNAP_TEST_ROOT"].map {
-            URL(fileURLWithPath: $0, isDirectory: true)
-        } ?? manager.temporaryDirectory
+        let root = manager.temporaryDirectory
         let folder = root.appendingPathComponent("SnapShadows-Tests-\(UUID().uuidString)", isDirectory: true)
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
