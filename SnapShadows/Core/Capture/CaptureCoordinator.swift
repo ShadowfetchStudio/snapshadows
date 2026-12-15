@@ -1,0 +1,192 @@
+import AppKit
+import Observation
+
+@MainActor @Observable
+final class CaptureCoordinator {
+    typealias Completion = (Result<CapturedMedia, Error>?, CaptureRequest, String?) -> Void
+
+    private(set) var lifecycle = CaptureLifecycle()
+    private(set) var request: CaptureRequest?
+    private(set) var progress = RecordingStatus()
+    private(set) var latest: CapturedMedia?
+    private(set) var outputPixels: PixelSize?
+    private(set) var interruption: String?
+    var phase: CapturePhase { lifecycle.phase }
+    var isIdle: Bool { phase == .idle }
+    var canStop: Bool { phase == .recording || phase == .starting }
+
+    @ObservationIgnored var changed: (() -> Void)?
+    @ObservationIgnored var completed: Completion?
+    @ObservationIgnored private let permissions: any PermissionChecking
+    @ObservationIgnored private let selector: any TargetSelecting
+    @ObservationIgnored private let screenshot: any ScreenshotCapturing
+    @ObservationIgnored private let store: any MediaStoring
+    @ObservationIgnored private let makeSession: @MainActor () -> any RecordingSession
+    @ObservationIgnored private var captureTask: Task<Void, Never>?
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored private var recorder: (any RecordingSession)?
+    @ObservationIgnored private var displayID: CGDirectDisplayID?
+    @ObservationIgnored private var windowID: CGWindowID?
+
+    init(permissions: any PermissionChecking, selector: any TargetSelecting,
+         screenshot: any ScreenshotCapturing = ScreenshotEngine(), store: any MediaStoring = MediaStore(),
+         makeSession: @escaping @MainActor () -> any RecordingSession = { DirectRecorder() }) {
+        self.permissions = permissions
+        self.selector = selector
+        self.screenshot = screenshot
+        self.store = store
+        self.makeSession = makeSession
+    }
+
+    @discardableResult
+    func start(_ request: CaptureRequest) -> Bool {
+        guard let id = lifecycle.begin(request.mode) else { return false }
+        self.request = request
+        progress = .init()
+        interruption = nil
+        outputPixels = nil
+        captureTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let saved = try await self.run(request, id: id)
+                self.finish(id, request: request, result: .success(saved))
+            } catch is CancellationError {
+                self.finish(id, request: request, result: nil)
+            } catch {
+                self.finish(id, request: request, result: Task.isCancelled ? nil : .failure(error))
+            }
+        }
+        changed?()
+        return true
+    }
+
+    private func run(_ request: CaptureRequest, id: UUID) async throws -> CapturedMedia {
+        try Task.checkCancellation()
+        try await permissions.authorize(request)
+        try Task.checkCancellation()
+        try await store.validate(request.folder, recording: request.mode == .recording)
+        try Task.checkCancellation()
+        guard transition(.selecting, id) else { throw CancellationError() }
+        let target = try await selector.select(request)
+        try Task.checkCancellation()
+        displayID = target.displayID
+        windowID = target.windowID
+        outputPixels = request.mode == .screenshot ? target.pixels : try target.pixels.fitted(to: request.video.preset)
+        for seconds in stride(from: request.delay.rawValue, through: 1, by: -1) {
+            guard transition(.countdown(seconds), id) else { throw CancellationError() }
+            try await Task.sleep(for: .seconds(1))
+        }
+
+        // Give dismissed picker panels one compositor cycle to disappear. Display filters
+        // additionally exclude this process, even if the user reopens the status popover.
+        try await Task.sleep(for: .milliseconds(160))
+        try Task.checkCancellation()
+        if request.mode == .screenshot {
+            guard transition(.saving, id) else { throw CancellationError() }
+            let image = try await screenshot.capture(target)
+            return try await store.savePNG(image, in: request.folder)
+        }
+
+        try await store.validate(request.folder, recording: true)
+        try Task.checkCancellation()
+        let file = StagedFile(folder: request.folder, mode: .recording)
+        let session = makeSession()
+        recorder = session
+        guard transition(.starting, id) else { throw CancellationError() }
+        let movie = try await session.record(target: target, options: request.video, file: file) {
+            [weak self] in
+            guard let self, self.transition(.recording, id) else { return }
+            self.watch(id, folder: request.folder)
+        } finalizing: { [weak self] notice in
+            guard let self, self.lifecycle.token == id else { return }
+            if let notice, self.interruption == nil { self.interruption = notice }
+            self.beginFinalizing(id)
+        }
+        beginFinalizing(id)
+        return try await store.finish(file, movie: movie)
+    }
+
+    @discardableResult
+    private func transition(_ phase: CapturePhase, _ id: UUID) -> Bool {
+        guard lifecycle.transition(phase, for: id) else { return false }
+        changed?()
+        return true
+    }
+
+    func cancel() {
+        guard phase.isCancellable else { return }
+        captureTask?.cancel()
+        selector.cancel()
+    }
+
+    func stop(reason: String? = nil) {
+        guard canStop, let id = lifecycle.token, let recorder else { return }
+        if let reason { interruption = reason }
+        beginFinalizing(id)
+        recorder.stop()
+    }
+
+    func interrupt(_ reason: String) {
+        if phase.isCancellable { cancel() } else { stop(reason: reason) }
+    }
+
+    func screensChanged() {
+        guard let displayID else { return }
+        if !NSScreen.screens.contains(where: { $0.displayID == displayID }) {
+            interrupt("The selected display disconnected.")
+        }
+    }
+
+    private func beginFinalizing(_ id: UUID) {
+        guard lifecycle.token == id else { return }
+        watchTask?.cancel()
+        if let recorder { progress = recorder.status }
+        _ = transition(.finalizing, id)
+    }
+
+    private func watch(_ id: UUID, folder: URL) {
+        watchTask?.cancel()
+        watchTask = Task { [weak self] in
+            var ticks = 0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, self.lifecycle.token == id, self.phase == .recording,
+                      let recorder = self.recorder else { return }
+                self.progress = recorder.status
+                self.changed?()
+                ticks += 1
+                if ticks.isMultiple(of: 4), let windowID = self.windowID {
+                    let windows = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]]
+                    if windows?.isEmpty == true {
+                        self.stop(reason: "The recorded window closed.")
+                        return
+                    }
+                }
+                if ticks.isMultiple(of: 6) {
+                    do { try await self.store.checkRecordingSpace(folder) }
+                    catch {
+                        guard self.lifecycle.token == id else { return }
+                        self.stop(reason: error.localizedDescription)
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private func finish(_ id: UUID, request: CaptureRequest, result: Result<CapturedMedia, Error>?) {
+        guard lifecycle.token == id else { return }
+        watchTask?.cancel()
+        watchTask = nil
+        captureTask = nil
+        recorder = nil
+        selector.cleanUp()
+        displayID = nil
+        windowID = nil
+        if case .success(let media) = result { latest = media }
+        self.request = nil
+        lifecycle.finish(id)
+        changed?()
+        completed?(result, request, interruption)
+    }
+}
