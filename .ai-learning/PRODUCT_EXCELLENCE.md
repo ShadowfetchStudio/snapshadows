@@ -6,7 +6,7 @@ Reference revision `e6eabd4` · [Interface review](../docs/DESIGN_REVIEW.md) and
 
 Use a disposable window with a known target. Count permission prompts separately from repeat captures. Verify that edits appear in the output, that cancellation keeps the original and that no other window appears in the result. Record any editing handoff required.
 
-Baseline, candidate, hardware, OS, fixture and repetitions — pending
+Baseline 33b210d, Apple silicon, macOS 27.2.1, Xcode 27.1. One baseline XCTest run, 46 passed in 9.39 s. Synthetic 1600 × 1000 screenshot. Ratings are engineering judgments, not user-study results.
 
 ## Five workflows
 
@@ -26,13 +26,13 @@ Feature count earns 0 points. Give each score a reason and a reproducible refere
 
 | Category | Cap | Before | Before evidence | After | After evidence |
 | --- | ---: | ---: | --- | ---: | --- |
-| Workflow efficiency | 25 | pending | | pending | |
-| Usability | 20 | pending | | pending | |
-| Reliability | 15 | pending | | pending | |
-| Performance | 15 | pending | | pending | |
-| Visual craftsmanship | 10 | pending | | pending | |
-| Distinctive value | 10 | pending | | pending | |
-| Accessibility | 5 | pending | | pending | |
+| Workflow efficiency | 25 | 15 | PreviewWindow.swift requires an external editor for a crop | pending | |
+| Usability | 20 | 15 | Clear Copy and Finder actions, no in-app selection | pending | |
+| Reliability | 15 | 12 | 46 tests pass. Live consent and audio remain open | pending | |
+| Performance | 15 | 11 | Prior measured scan 5 ms, variable recording rates in VERIFICATION.md | pending | |
+| Visual craftsmanship | 10 | 8 | Preview renders at 578 and 920 points in DESIGN_REVIEW.md | pending | |
+| Distinctive value | 10 | 5 | Quick review saves navigation but editing breaks the flow | pending | |
+| Accessibility | 5 | 3 | AX menu labels pass. End-to-end VoiceOver untested | pending | |
 
 ## Review record
 
