@@ -35,6 +35,10 @@ Or open [SnapShadows.xcodeproj](SnapShadows.xcodeproj), select the **SnapShadows
 
 Look for **SP** inside four corners in the menu bar. The panel opens on first launch. The app runs without a Dock icon.
 
+## First launch
+
+Downloaded developer preview builds are signed but not yet notarized by Apple, so macOS blocks the first launch. They need macOS 15 or later and are universal (Apple silicon and Intel), but have only been tested on Apple silicon. Unzip, move SnapShadows.app to Applications and open it. When macOS says it can't verify the app, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to SnapShadows. After that it opens normally. Check the download first with `shasum -a 256 SnapShadows-0.1.1.zip` against SHA256SUMS on the release page. Building from source skips this step.
+
 ## Take a screenshot
 
 1. Choose **Screenshot**, then select **No delay** or a 3, 5, or 10 second timer. The countdown starts after you confirm the target.

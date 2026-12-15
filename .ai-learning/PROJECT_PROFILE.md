@@ -2,7 +2,7 @@
 
 - **What it is:** menu-bar screenshot and screen-recording utility for macOS (region, window, display). PNG via `SCScreenshotManager`; H.264 MOV via `SCRecordingOutput`.
 - **Platform:** macOS 15.0+, Swift 6 with complete strict concurrency, Xcode project generated from `project.yml` (XcodeGen). No third-party packages.
-- **Status:** developer preview 0.1.0 (build 1). Ad-hoc signed. No license selected yet (owner decision).
+- **Status:** developer preview 0.1.1 (build 2). Ad-hoc signed. No license selected yet (owner decision).
 - **Entry points:** `SnapShadows/App/AppDelegate.swift` (lifecycle, alerts, quit handling), `Core/Capture/CaptureCoordinator.swift` (one capture at a time), `Core/Recording/RecordingSession.swift` (`DirectRecorder`).
 - **Build/test:** `./scripts/test.sh` (XCTest), `./scripts/build.sh` (Release to `dist/`), `./scripts/check-capture.sh` (live capture against the probe's own window), `./scripts/verify-movies.sh` (FFmpeg timestamp/decode check).
 - **Product focus:** screenshot accuracy, 1080p recording reliability, frame delivery, A/V sync, safe recording finalization.
