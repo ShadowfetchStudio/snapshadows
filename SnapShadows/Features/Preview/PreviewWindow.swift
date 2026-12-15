@@ -155,6 +155,7 @@ struct MediaPreview: View {
 
     @State private var image: CGImage?
     @State private var failed = false
+    @State var crop: CropRegion?
     @State private var actualSize = false
     @State private var confirmTrash = false
     @Environment(\.displayScale) private var scale
@@ -167,7 +168,7 @@ struct MediaPreview: View {
                     VideoPlayer(player: player)
                         .onDisappear { player.pause() }
                 } else if let image {
-                    if actualSize {
+                    if actualSize && crop == nil {
                         GeometryReader { geometry in
                             ScrollView([.horizontal, .vertical]) {
                                 Image(decorative: image, scale: scale).interpolation(.none)
@@ -176,11 +177,7 @@ struct MediaPreview: View {
                             }
                         }
                     } else {
-                        Image(decorative: image, scale: scale)
-                            .resizable().scaledToFit()
-                            .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
-                            .padding(22)
-                            .accessibilityLabel("Screenshot fitted to window")
+                        CropCanvas(image: image, selection: $crop)
                     }
                 } else if failed {
                     ContentUnavailableView("Can’t open the image", systemImage: "photo.badge.exclamationmark",
@@ -191,26 +188,32 @@ struct MediaPreview: View {
             }
             .clipped()
             Divider()
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(details)
-                        .font(.callout.weight(.medium).monospacedDigit())
-                        .help(details)
-                    Text(secondary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .truncationMode(.middle)
-                        .help(secondary)
+            Group {
+                if let image, let crop {
+                    CropControls(image: image, region: crop) { self.crop = nil }
+                } else {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(details)
+                                .font(.callout.weight(.medium).monospacedDigit())
+                                .help(details)
+                            Text(secondary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .truncationMode(.middle)
+                                .help(secondary)
+                        }
+                        .lineLimit(1)
+                        .accessibilityElement(children: .combine)
+                        .frame(minWidth: 180, alignment: .leading)
+                        Spacer(minLength: 0)
+                        ViewThatFits(in: .horizontal) {
+                            actions.labelStyle(.titleAndIcon)
+                            actions.labelStyle(.iconOnly)
+                        }
+                        .layoutPriority(1)
+                    }
                 }
-                .lineLimit(1)
-                .accessibilityElement(children: .combine)
-                .frame(minWidth: 180, alignment: .leading)
-                Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    actions.labelStyle(.titleAndIcon)
-                    actions.labelStyle(.iconOnly)
-                }
-                .layoutPriority(1)
             }
             .confirmationDialog("Move “\(media.name)” to the Trash?", isPresented: $confirmTrash) {
                 Button("Move to Trash", role: .destructive) { model.actions?.trash(media) }
@@ -233,6 +236,12 @@ struct MediaPreview: View {
     private var actions: some View {
         HStack(spacing: 8) {
             if media.isImage {
+                Button {
+                    if let image { crop = CropRegion(image: image) }
+                } label: { Label("Crop", systemImage: "crop") }
+                .keyboardShortcut("k")
+                .disabled(image == nil)
+                .help("Copy or share a selection without changing the original (⌘K)")
                 Button { actualSize.toggle() } label: {
                     Label(actualSize ? "Fit to Window" : "Actual Size",
                           systemImage: actualSize ? "arrow.down.right.and.arrow.up.left" : "1.magnifyingglass")

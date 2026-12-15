@@ -214,3 +214,72 @@ final class RecordingPolicyTests: XCTestCase {
         XCTAssertEqual(shortcuts.duplicate(of: .recordDisplay), .captureRegion)
     }
 }
+
+final class CropTests: XCTestCase {
+    func testReversedDragInLetterboxAndKeyboardBounds() throws {
+        var region = CropRegion(image: try solidImage(width: 200, height: 100))
+        let canvas = CGSize(width: 400, height: 400)
+        XCTAssertEqual(region.fitted(in: canvas), CGRect(x: 0, y: 100, width: 400, height: 200))
+        region.select(from: CGPoint(x: 300, y: 200), to: CGPoint(x: 100, y: 50), in: canvas)
+        XCTAssertEqual(region.rect, CGRect(x: 50, y: 0, width: 100, height: 50))
+        region.adjust(dx: 500, dy: 500, resize: false)
+        XCTAssertEqual(region.rect, CGRect(x: 100, y: 50, width: 100, height: 50))
+        region.adjust(dx: -200, dy: -200, resize: true)
+        XCTAssertEqual(region.rect.size, CGSize(width: 1, height: 1))
+        region.select(from: .zero, to: .zero, in: .zero)
+        XCTAssertEqual(region.rect.width, 1)
+    }
+
+    @MainActor
+    func testOnlySelectedPixelsReachPasteboardAndSourceSurvives() async throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+        context.setFillColor(red: 0, green: 1, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 24, width: 32, height: 24))
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let media = try await MediaStore().saveImage(try XCTUnwrap(context.makeImage()), in: folder, format: .png,
+                                                    naming: FileNaming(), target: .region)
+        let original = try Data(contentsOf: media.url)
+        let image = try await ImageFile.load(media.url)
+        var region = CropRegion(image: image)
+        region.select(from: .zero, to: CGPoint(x: 32, y: 24), in: region.size)
+        let board = NSPasteboard(name: .init("SnapShadows.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let export = CropExport(image: image, region: region)
+        try await export.copy(to: board)
+        XCTAssertNil(board.data(forType: .fileURL))
+        let png = try XCTUnwrap(board.data(forType: .png))
+        let output = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual(output.pixelsWide, 32)
+        XCTAssertEqual(output.pixelsHigh, 24)
+        for y in 0..<24 {
+            for x in 0..<32 {
+                let color = try XCTUnwrap(output.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+                XCTAssertGreaterThan(color.greenComponent, 0.95)
+                XCTAssertLessThan(color.redComponent, 0.05)
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: media.url), original)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [media.name])
+        let cancelled = Task { try await export.copy(to: board) }
+        cancelled.cancel()
+        let previous = board.changeCount
+        do { try await cancelled.value; XCTFail("Expected cancellation") } catch is CancellationError {}
+        XCTAssertEqual(board.changeCount, previous)
+    }
+
+    func testRepeatedCropEncoding() async throws {
+        let image = try solidImage(width: 1600, height: 1000)
+        let export = CropExport(image: image, region: CropRegion(image: image))
+        let start = ContinuousClock.now
+        for _ in 0..<20 {
+            let png = try await export.png()
+            XCTAssertFalse(png.isEmpty)
+        }
+        print("20 synthetic 800 × 500 PNG crops took \(start.duration(to: .now))")
+    }
+}

@@ -98,6 +98,15 @@ final class InterfaceTests: XCTestCase {
                                         name: "preview-width-\(width).png", settle: .milliseconds(300))
             XCTAssertEqual(size.width, CGFloat(width))
         }
+        let region = CropRegion(image: try XCTUnwrap(context.makeImage()))
+        for (suffix, appearance, theme) in Self.themes {
+            let width: CGFloat = theme == .light ? 578 : 840
+            let preview = MediaPreview(model: model, media: media, player: nil, copied: false, crop: region)
+                .frame(width: width, height: 420)
+            let size = try await render(preview, appearance: appearance, theme: theme,
+                                        name: "crop-\(suffix).png", settle: .milliseconds(300))
+            XCTAssertEqual(size.width, width)
+        }
         state.confirmingDelete = true
         _ = try await render(QuickPreviewCard(state: state, model: model, media: media, close: {}).padding(8),
                              appearance: .aqua, theme: .light, name: "quick-preview-delete-light.png")
