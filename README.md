@@ -56,6 +56,12 @@ Choose what happens after a screenshot in the panel or **Settings → General**:
 
 The default destination is `~/Pictures/SnapShadows`. Change it in **Settings → General** or from the folder menu. Settings also choose the screenshot format (PNG, JPEG, HEIC), the file name pattern (`{type} {date} at {time}` by default; `{target}` adds Region, Window or Display), and the preview style (floating thumbnail, preview window, or none). Screenshot resolution is independent of the recording settings.
 
+## Copy or share a crop in the development build
+
+Open a screenshot from the floating preview or Recent. Drag across the fitted image, or press **⌘K** for a centered starting selection. Arrow keys move it. Hold **Option** to resize or **Shift** for ten-pixel steps. Choose **Copy Crop** (⌘C) or **Share Crop** to export only the selected pixels as PNG. Escape returns to the original.
+
+The original stays intact. If you enabled automatic copying, the full screenshot can already be on your clipboard. Sharing a crop does not clear it. See the [workflow review](.ai-learning/PRODUCT_EXCELLENCE.md).
+
 ## Find past captures
 
 The panel lists your most recent captures; click one to open it, or **Show All** to open the folder. **File → Open Recent** in the menu bar does the same while SnapShadows is active. Recent captures are found by a small file tag that SnapShadows adds, so renamed patterns still appear.

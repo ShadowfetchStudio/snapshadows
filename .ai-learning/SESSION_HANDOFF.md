@@ -14,3 +14,5 @@ Next: see IMPROVEMENT_BACKLOG.md items 2–5. Do not claim production readiness 
 Next: IMPROVEMENT_BACKLOG items 1–3. The new UI flows have only been verified through tests and offscreen renders; do the hands-on pass before calling them done.
 
 2026-12-15 cycle 3. 0.2.1 (4) built, signed and installed locally over 0.2.0. Rollback and preference export remain in ignored dist/rollback. Do not publish that directory. See docs/DESIGN_REVIEW.md and docs/VERIFICATION.md. Next check the system picker, audio sync and long recordings under load. Screen access was off during installed UI checks.
+
+2026-12-15 · 0.2.2 build 5 candidate 012f67d. See PRODUCT_EXCELLENCE.md for three checks, measurements and gaps. No rollback copies retained. The 0.2.1 release does not include selection export.
