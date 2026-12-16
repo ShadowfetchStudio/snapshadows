@@ -2,23 +2,29 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-16
+
+Changes since the 0.2.1 release. This includes the 0.2.3 (6) local candidate, which was never published.
+
+**Screenshots and crops**
 - Capture a screenshot region as soon as you release the mouse, like ⌘⇧4. Hold Shift while dragging to keep the outline and adjust it first. Turn this off in Settings → General → Capture when I release the mouse. Recording regions still wait for Record, and clicks or selections under 2 points never capture.
-- Run the tests and the Release build (warnings are errors) on GitHub Actions for every push and pull request.
-- Stop and save a recording before the disk fills. The low-space check read a cached value, so a recording onto a filling disk kept going until the disk was full and the movie was left unplayable.
-- Explain recordings that macOS stops: low storage (which can happen when the startup disk is nearly full, even if the save folder has room), revoked screen access, or the system ending the stream. Previously these showed system text such as "Unknown stream error".
-- A JPEG or HEIC screenshot that can't be saved no longer reports an incomplete PNG.
-- If the save folder's drive is disconnected during a recording, say that the folder is unavailable and that the recording could not be written, instead of "The file couldn't be opened" and "Failed due to failure to process first sample buffer".
-- Tests: recording interruptions through the coordinator, the region chooser driven by synthetic events (cancelling now also clears an unfinished drag inside the view), and fresh free-space reads. XCTest no longer symbolicates failures inside the test host, which could stall on a Removable Volumes prompt.
-- `scripts/endurance-recording.sh` records the harness's own hidden window for any length and decodes every frame to count drops; `RecordingEndurance churn` starts and stops recordings at every stage of startup.
-
-## 0.2.3 (6) · local candidate
-
 - Drag, move and resize a crop in the fitted preview. Save a separate PNG with ⌘S or share or copy just the selected pixels. The original remains unchanged.
 - See new files in Recent sooner. Switching folders clears the previous list immediately on refresh.
 - Preserve newer clipboard contents when an older image finishes preparing.
 - Keep long Unicode names within the file component budget and handle duplicate names.
-- Keep existing recovery folders intact during updates. Refuse symbolic links and unrelated install destinations.
-- [Test results and limitations](docs/ENGINEERING-0.2.3.md)
+- A JPEG or HEIC screenshot that can't be saved no longer reports an incomplete PNG.
+
+**Recording**
+- Stop and save a recording before the disk fills. The low-space check read a cached value, so a recording onto a filling disk kept going until the disk was full and the movie was left unplayable.
+- Explain recordings that macOS stops: low storage (which can happen when the startup disk is nearly full, even if the save folder has room), revoked screen access, or the system ending the stream. Previously these showed system text such as "Unknown stream error".
+- If the save folder's drive is disconnected during a recording, say that the folder is unavailable and that the recording could not be written, instead of "The file couldn't be opened" and "Failed due to failure to process first sample buffer".
+
+**Install, tests and tools**
+- `scripts/install.sh` keeps existing recovery folders intact during updates and refuses symbolic links and unrelated items at the install destination.
+- Run the tests and the Release build (warnings are errors) on GitHub Actions for every push and pull request.
+- Tests: recording interruptions through the coordinator, the region chooser driven by synthetic events (cancelling now also clears an unfinished drag inside the view), and fresh free-space reads. XCTest no longer symbolicates failures inside the test host, which could stall on a Removable Volumes prompt.
+- `scripts/endurance-recording.sh` records the harness's own hidden window for any length and decodes every frame to count drops; `RecordingEndurance churn` starts and stops recordings at every stage of startup.
+- [0.2.3 test results and limitations](docs/ENGINEERING-0.2.3.md) · [Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md)
 
 ## 0.2.1 — 2026-12-15
 

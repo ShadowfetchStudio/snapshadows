@@ -18,15 +18,24 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
   </picture>
 </p>
 
-**Developer preview 0.2.1 · macOS 15 or later.** Recording is experimental. Silent tests on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) for coverage and open checks.
+**Developer preview 0.3.0 · macOS 15 or later.** Recording is experimental. Silent tests on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) and the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16.md) for coverage and open checks.
 
-[Download 0.2.1](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.2.1) · [Before and after](docs/DESIGN_REVIEW.md)
+[Download 0.3.0](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.3.0) · [Changelog](CHANGELOG.md) · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16.md) · [Before and after](docs/DESIGN_REVIEW.md)
 
-The source tree includes the 0.2.3 candidate. The public 0.2.1 download predates the crop controls.
+The download is signed for development and not notarized, so macOS may block the first launch. See [First launch](#first-launch).
+
+## What's new in 0.3.0
+
+- A region screenshot is taken as soon as you release the mouse. Hold **Shift** while dragging to adjust the outline first, or turn this off in **Settings → General**.
+- Crop a screenshot in the preview, then save, copy or share only the selection. The original file stays unchanged.
+- A recording onto a filling disk now stops and saves when free space drops below 128 MB. Before, the check read a stale value and the movie could be left unplayable.
+- Recordings that macOS stops, revoked screen access and a save drive disconnected during a recording are explained in plain words instead of system error text.
+
+This release includes the 0.2.3 candidate, which was never published. See the [changelog](CHANGELOG.md) for the full list.
 
 ## Build and run
 
-Use a Mac with Xcode 16 or later and the macOS 15 SDK or newer. The project uses Swift 6 and Apple frameworks. There are no external packages to install.
+The app runs on macOS 15 or later. Building it needs Xcode with the macOS 26 SDK or newer, because the floating preview uses Liquid Glass on macOS 26 and later; 0.3.0 was built and tested with Xcode 27.1. The project uses Swift 6 and Apple frameworks. There are no external packages to install.
 
 ```sh
 git clone https://github.com/ShadowfetchStudio/snapshadows.git
@@ -43,7 +52,13 @@ Look for the camera viewfinder icon in the menu bar. It turns red with the elaps
 
 ## First launch
 
-Downloaded developer preview builds are signed but not yet notarized by Apple, so macOS blocks the first launch. They need macOS 15 or later and are universal (Apple silicon and Intel), but have only been tested on Apple silicon. Unzip, move SnapShadows.app to Applications and open it. When macOS says it can't verify the app, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to SnapShadows. After that it opens normally. Check the download first with `shasum -a 256 SnapShadows-<version>.zip` against SHA256SUMS on the release page. Building from source skips this step.
+The download needs macOS 15 or later. It is a universal build (Apple silicon and Intel) but has only been tested on Apple silicon.
+
+1. From the [release page](https://github.com/ShadowfetchStudio/snapshadows/releases/latest), download `SnapShadows-<version>.zip` and `SHA256SUMS` into the same folder. In Terminal, in that folder, run `shasum -a 256 -c SHA256SUMS`. It should print `SnapShadows-<version>.zip: OK`.
+2. Unzip, move SnapShadows.app to Applications and open it.
+3. The app is signed for development (Apple Development, team MJ53Q33F9P) and is **not notarized** by Apple, so Gatekeeper may block it on other Macs. When macOS says it can't verify the app, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to SnapShadows. After that it opens normally. Control-click → **Open** no longer skips this check on macOS 15 and later, so use **Open Anyway**.
+
+Building from source skips these steps.
 
 On first launch the panel explains screen access. Click **Allow…** and macOS asks once. If access is off, **Open System Settings** goes straight to **Privacy & Security → Screen & System Audio Recording**; turn on SnapShadows and click **Check Again**. Window capture uses the macOS picker and works without this permission.
 
@@ -58,7 +73,7 @@ Choose what happens after a screenshot in the panel or **Settings → General**:
 
 The default destination is `~/Pictures/SnapShadows`. Change it in **Settings → General** or from the folder menu. Settings also choose the screenshot format (PNG, JPEG, HEIC), the file name pattern (`{type} {date} at {time}` by default; `{target}` adds Region, Window or Display), and the preview style (floating thumbnail, preview window, or none). Screenshot resolution is independent of the recording settings.
 
-## Save, copy or share a crop in 0.2.3 (local candidate)
+## Save, copy or share a crop
 
 Open a screenshot from the floating preview or Recent. Drag across the fitted image, or press **⌘K** for a centered starting selection. Drag inside a selection to move it, drag a handle to resize, or drag outside to start again. Arrow keys move it. Hold **Option** to resize or **Shift** for ten-pixel steps. Choose **Save Crop** (⌘S) for a separate PNG in your capture folder. **Show in Finder** reveals it. Choose **Copy Crop** (⌘C) or **Share Crop** to export only the selected pixels as PNG. Done or Escape returns to the original.
 
