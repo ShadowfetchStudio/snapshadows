@@ -160,6 +160,25 @@ final class RecordingCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testSaveDriveDisconnectedDuringARecordingStopsWithAPlainReason() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gone = Volume(4 * Self.gib)
+        let store = MediaStore(capacity: { url in
+            // The volume answers until it is pulled out, then reads fail like a missing file.
+            if gone.available(url) == 0 { throw CocoaError(.fileReadNoSuchFile) }
+            return 4 * Self.gib
+        })
+        let session = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         store: store, makeSession: { session })
+        let run = await record(capture, request(folder)) { _ in gone.set(0) }
+        XCTAssertEqual(run.warning, CaptureIssue.notWritable.errorDescription)
+        XCTAssertEqual(session.stops, 1)
+        XCTAssertTrue(capture.isIdle)
+    }
+
+    @MainActor
     func testClosedWindowOrDisconnectedDisplayStopsAndSaves() async throws {
         let folder = try TestFolder.make()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -200,6 +219,11 @@ final class RecordingCoordinatorTests: XCTestCase {
         let other = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userStopped.rawValue)
         XCTAssertEqual((CaptureIssue.explaining(other) as NSError).code, other.code)
         XCTAssertEqual((CaptureIssue.explaining(CocoaError(.fileNoSuchFile)) as? CocoaError)?.code, .fileNoSuchFile)
+        // What SCRecordingOutput reports when its writer fails, seen when the save drive was pulled
+        // out and when the disk filled before the low-disk stop.
+        let unwritten = NSError(domain: "com.apple.ReplayKit.RPRecordingErrorDomain", code: -5822,
+                                userInfo: [NSLocalizedDescriptionKey: "Failed due to failure to process first sample buffer"])
+        XCTAssertEqual(CaptureIssue.explaining(unwritten) as? CaptureIssue, .movieNotWritten)
 
         // The stream stops on its own and the recorder still finalizes: the movie is saved with a notice.
         let saved = ScriptedSession()

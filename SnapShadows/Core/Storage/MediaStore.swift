@@ -171,11 +171,17 @@ actor MediaStore: MediaStoring {
               directory.boolValue, manager.isWritableFile(atPath: folder.path) else {
             throw CaptureIssue.notWritable
         }
-        if recording { try policy.check(capacity(folder), starting: true) }
+        if recording { try policy.check(freeSpace(folder), starting: true) }
     }
 
     func checkRecordingSpace(_ folder: URL) throws {
-        try policy.check(capacity(folder), starting: false)
+        try policy.check(freeSpace(folder), starting: false)
+    }
+
+    /// A volume that can't report its free space, such as a drive pulled out during a recording,
+    /// counts as an unavailable folder (`nil`), not as Foundation's "couldn't be opened" error.
+    private func freeSpace(_ folder: URL) -> Int64? {
+        try? capacity(folder)
     }
 
     private static let writableTypes = Set(CGImageDestinationCopyTypeIdentifiers() as? [String] ?? [])

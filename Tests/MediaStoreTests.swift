@@ -152,6 +152,22 @@ final class MediaStoreTests: XCTestCase {
         } catch { XCTAssertEqual(error as? CaptureIssue, .insufficientDisk) }
     }
 
+    /// A save folder on a drive that was pulled out can't report its free space at all. Say the
+    /// folder is unavailable rather than showing Foundation's "couldn't be opened" message.
+    func testDisconnectedFolderReadsAsUnavailable() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = MediaStore(capacity: { _ in throw CocoaError(.fileReadNoSuchFile) })
+        do {
+            try await store.validate(folder, recording: true)
+            XCTFail("Should reject a folder whose volume can't be read")
+        } catch { XCTAssertEqual(error as? CaptureIssue, .notWritable, "\(error)") }
+        do {
+            try await store.checkRecordingSpace(folder)
+            XCTFail("Should stop a recording whose volume disappeared")
+        } catch { XCTAssertEqual(error as? CaptureIssue, .notWritable, "\(error)") }
+    }
+
     @MainActor
     func testEmptyMovieCannotBePublished() async throws {
         let folder = try TestFolder.make()

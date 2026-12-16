@@ -104,6 +104,11 @@ extension CaptureIssue {
     /// own wording where it gives the person a next step. Everything else passes through.
     static func explaining(_ error: Error) -> Error {
         let system = error as NSError
+        // SCRecordingOutput's writer failed (RPRecordingErrorFailedToProcessFirstSample): the save
+        // drive was disconnected or filled up. Its own text blames "the first sample buffer".
+        if system.domain == "com.apple.ReplayKit.RPRecordingErrorDomain", system.code == -5822 {
+            return CaptureIssue.movieNotWritten
+        }
         guard system.domain == SCStreamErrorDomain else { return error }
         switch system.code {
         case SCStreamError.Code.userDeclined.rawValue: return CaptureIssue.screenPermission

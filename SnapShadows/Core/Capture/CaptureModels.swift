@@ -307,6 +307,9 @@ enum CaptureIssue: LocalizedError, Equatable, Sendable {
     /// when macOS was purging the startup disk.
     case lowSystemStorage
     case systemStopped
+    /// The recorder's writer failed. Seen when the save folder's drive was disconnected and when
+    /// the disk filled before the low-disk stop.
+    case movieNotWritten
 
     var errorDescription: String? {
         switch self {
@@ -329,6 +332,8 @@ enum CaptureIssue: LocalizedError, Equatable, Sendable {
         case .lowSystemStorage:
             "macOS stopped the recording because storage is running low. Free up space on the startup disk and on the disk with your save folder."
         case .systemStopped: "macOS stopped the recording. Start a new recording to continue."
+        case .movieNotWritten:
+            "The recording could not be written to the save folder. Check that its disk is connected and has free space."
         case .recording(let detail): detail
         case .save(let detail, let location): "\(detail)\n\nCheck the unfinished file at \(location.path)."
         }
