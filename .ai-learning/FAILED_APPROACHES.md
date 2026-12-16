@@ -10,3 +10,9 @@
 ## 0.2.3 · Preview
 
 Geometry tests passed while actual pointer tracking failed. A second bug saved a stale 43 × 44 selection through the shortcut after resizing. Use native pointer tracking including mouse-up, one set of commands across widths and the live selection binding at invocation. Always replay draw, resize, move and keyboard export, then compare decoded output to source coordinates.
+
+## Crucible 2026-12-16
+
+- Recording an offscreen window of the harness through ScreenCaptureKit: fails with -3811. Put it just below the desktop picture level instead.
+- Setting a temporary resource value on a URL to prove a stale-cache read: Foundation still fetched the live free-space value, so the test proved nothing. Write real data and require the reported free space to drop.
+- Swift `print` into a pipe is block-buffered: a 30-minute harness log stayed empty until 4 KB accumulated. `setvbuf(stdout, nil, _IOLBF, 0)` at startup.

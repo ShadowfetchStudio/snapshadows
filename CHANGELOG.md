@@ -4,6 +4,11 @@
 
 - Capture a screenshot region as soon as you release the mouse, like ⌘⇧4. Hold Shift while dragging to keep the outline and adjust it first. Turn this off in Settings → General → Capture when I release the mouse. Recording regions still wait for Record, and clicks or selections under 2 points never capture.
 - Run the tests and the Release build (warnings are errors) on GitHub Actions for every push and pull request.
+- Stop and save a recording before the disk fills. The low-space check read a cached value, so a recording onto a filling disk kept going until the disk was full and the movie was left unplayable.
+- Explain recordings that macOS stops: low storage (which can happen when the startup disk is nearly full, even if the save folder has room), revoked screen access, or the system ending the stream. Previously these showed system text such as "Unknown stream error".
+- A JPEG or HEIC screenshot that can't be saved no longer reports an incomplete PNG.
+- Tests: recording interruptions through the coordinator, the region chooser driven by synthetic events (cancelling now also clears an unfinished drag inside the view), and fresh free-space reads. XCTest no longer symbolicates failures inside the test host, which could stall on a Removable Volumes prompt.
+- `scripts/endurance-recording.sh` records the harness's own hidden window for any length and decodes every frame to count drops; `RecordingEndurance churn` starts and stops recordings at every stage of startup.
 
 ## 0.2.3 (6) · local candidate
 
