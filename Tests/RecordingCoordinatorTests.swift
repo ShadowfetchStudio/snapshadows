@@ -76,6 +76,23 @@ private final class Allowed: PermissionChecking {
 }
 
 @MainActor
+private final class SpyPowerActivity: PowerActivity {
+    private(set) var begins = 0
+    private(set) var ends = 0
+    private(set) var active = false
+
+    func begin() {
+        begins += 1
+        active = true
+    }
+
+    func end() {
+        if active { ends += 1 }
+        active = false
+    }
+}
+
+@MainActor
 private struct SolidScreenshot: ScreenshotCapturing {
     func capture(_ target: ResolvedTarget) async throws -> CGImage {
         let context = CGContext(data: nil, width: target.pixels.width, height: target.pixels.height,
@@ -303,5 +320,47 @@ final class RecordingCoordinatorTests: XCTestCase {
         let files = try contents(folder)
         XCTAssertEqual(files.filter(StagedFile.isStagedName), [], "Every finished capture was published")
         XCTAssertEqual(files.count, saved)
+    }
+
+    /// R2-D5: Recordings must hold an idle-sleep prevention activity while recording
+    /// and always release it on stop, interruption, or failure.
+    @MainActor
+    func testRecordingHoldsAndReleasesPowerActivityAcrossStopAndFailure() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let spy = SpyPowerActivity()
+        let session = ScriptedSession()
+        var activeDuringRecording = false
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }),
+                                         makeSession: { session }, activity: spy)
+        let run = await record(capture, request(folder)) { coordinator in
+            activeDuringRecording = spy.active
+            coordinator.stop()
+        }
+        XCTAssertNotNil(try? run.result?.get())
+        XCTAssertTrue(activeDuringRecording, "Power activity must be active during recording")
+        XCTAssertFalse(spy.active, "Power activity must be released after recording finishes")
+        XCTAssertEqual(spy.begins, 1)
+        XCTAssertEqual(spy.ends, 1)
+
+        // Also verify release on failure.
+        let failing = ScriptedSession()
+        failing.failure = CaptureIssue.movieNotWritten
+        let failSpy = SpyPowerActivity()
+        let broken = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                        store: MediaStore(capacity: { _ in 4 * Self.gib }),
+                                        makeSession: { failing }, activity: failSpy)
+        let failedRun = await record(broken, request(folder)) { coordinator in
+            coordinator.stop()
+        }
+        if case .failure = failedRun.result {
+            XCTAssertFalse(failSpy.active)
+            XCTAssertEqual(failSpy.begins, 1)
+            XCTAssertEqual(failSpy.ends, 1)
+        } else {
+            XCTFail("Expected failure")
+        }
     }
 }

@@ -67,6 +67,9 @@ final class FilesAndSettingsTests: XCTestCase {
         XCTAssertEqual(FileNaming("SnapShadows-{date}").baseName(mode: .screenshot, target: nil, date: date), fallback)
         XCTAssertLessThanOrEqual(FileNaming(String(repeating: "a", count: 500))
             .baseName(mode: .screenshot, target: nil, date: date).count, 200)
+        // Bidirectional override characters (e.g. U+202E RLO) must be stripped so custom patterns can't spoof extensions.
+        let spoofed = FileNaming("Shot \u{202E}gnp.exe").baseName(mode: .screenshot, target: nil, date: date)
+        XCTAssertFalse(spoofed.unicodeScalars.contains { (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) })
     }
 
     @MainActor
@@ -398,5 +401,61 @@ final class PreviewWorkflowTests: XCTestCase {
             do { _ = try await MediaInfo.load(url); XCTFail("Invalid file accepted") }
             catch { XCTAssertTrue(error is CocoaError) }
         }
+    }
+
+    /// R2-D1 (closes R1 D10): The XCTest host must isolate AppModel from UserDefaults.standard.
+    @MainActor
+    func testTestHostUsesIsolatedPreferencesWithoutTouchingStandardDefaults() {
+        XCTAssertTrue(AppDelegate.isTesting)
+        let modelA = AppDelegate.makeModel(testing: true)
+        let modelB = AppDelegate.makeModel(testing: true)
+        modelA.preferences.values.delay = .ten
+        XCTAssertEqual(modelB.preferences.values.delay, .none, "Isolated test models must not share persistent defaults")
+    }
+
+    /// R2-D2 (closes R1 D11): Rapid double-clicks on Save or Move to Trash must not race on the same URL.
+    @MainActor
+    func testFileOperationGatePreventsConcurrentSaveOrTrashOnSameURL() {
+        var gate = FileOperationGate()
+        let urlA = URL(fileURLWithPath: "/tmp/shot-a.png")
+        let urlB = URL(fileURLWithPath: "/tmp/shot-b.png")
+        XCTAssertTrue(gate.begin(urlA))
+        XCTAssertFalse(gate.begin(urlA), "Duplicate in-flight operation on same URL must be rejected")
+        XCTAssertTrue(gate.begin(urlB), "Different URLs may proceed concurrently")
+        gate.end(urlA)
+        XCTAssertTrue(gate.begin(urlA), "URL becomes available again after completion")
+        gate.end(urlA)
+        gate.end(urlB)
+    }
+
+    /// R2-D6: Adopting a symlink must be rejected and staged-looking basenames must be sanitized.
+    @MainActor
+    func testAdoptRejectsSymlinksAndSanitizesStagedNames() async throws {
+        let folder = try TestFolder.make()
+        let dest = try TestFolder.make()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: dest)
+        }
+        let targetFile = folder.appendingPathComponent("real.png")
+        try Data("png".utf8).write(to: targetFile)
+        let link = folder.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetFile)
+
+        let fakeMedia = CapturedMedia(url: link, pixels: PixelSize(width: 10, height: 10), byteCount: 3, movie: nil)
+        do {
+            _ = try await MediaStore().adopt(fakeMedia, into: dest)
+            XCTFail("Symlink source must be rejected by adopt")
+        } catch {
+            XCTAssertEqual(error as? CaptureIssue, .notWritable)
+        }
+
+        // A source named with the staged prefix must be sanitized to a normal screenshot name.
+        let stagedNamed = folder.appendingPathComponent("SnapShadows-spoof.png")
+        try Data("png".utf8).write(to: stagedNamed)
+        let stagedMedia = CapturedMedia(url: stagedNamed, pixels: PixelSize(width: 10, height: 10), byteCount: 3, movie: nil)
+        let adopted = try await MediaStore().adopt(stagedMedia, into: dest)
+        XCTAssertFalse(adopted.name.hasPrefix(StagedFile.prefix))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: adopted.url.path))
     }
 }

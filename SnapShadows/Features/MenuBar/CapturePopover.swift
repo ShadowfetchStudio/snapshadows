@@ -332,6 +332,7 @@ private struct UnfinishedNotice: View {
 
     var body: some View {
         let count = model.unfinished.count
+        let hasMovies = model.unfinished.contains { $0.pathExtension.lowercased() == "mov" }
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title3)
@@ -346,8 +347,16 @@ private struct UnfinishedNotice: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button("Show in Finder") { model.revealUnfinished() }
+            if hasMovies {
+                Button("Recover") { model.recoverUnfinished() }
+                    .controlSize(.small)
+                    .help("Keep any playable recordings without deleting other files")
+                    .accessibilityIdentifier("unfinished.recover")
+            }
+            Button("Show") { model.revealUnfinished() }
                 .controlSize(.small)
+                .help("Show unfinished files in Finder")
+                .accessibilityLabel("Show unfinished files in Finder")
                 .accessibilityIdentifier("unfinished.reveal")
         }
     }

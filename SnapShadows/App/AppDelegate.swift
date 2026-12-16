@@ -1,22 +1,46 @@
 import AppKit
 import AVFoundation
 
+/// Serializes per-URL file mutations (`save`, `trash`) so rapid double-clicks
+/// never race on the same file or trigger a spurious second error alert.
+@MainActor
+struct FileOperationGate {
+    private var active: Set<URL> = []
+
+    mutating func begin(_ url: URL) -> Bool {
+        active.insert(url.standardizedFileURL).inserted
+    }
+
+    mutating func end(_ url: URL) {
+        active.remove(url.standardizedFileURL)
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
-    private let model = AppModel()
+    private let model = AppDelegate.makeModel(testing: AppDelegate.isTesting)
     private var status: StatusController?
     private var settings: SettingsWindow?
     private let preview = PreviewWindow()
     private let quickPreview = QuickPreview()
     private var openingRecent: Task<Void, Never>?
+    private var fileOps = FileOperationGate()
+    private var recoveringUnfinished = false
     private var quitPending = false
     private var poweringOff = false
     private let recentMenu = NSMenu(title: "Open Recent")
-    private var testing: Bool {
+
+    static var isTesting: Bool {
         let env = ProcessInfo.processInfo.environment
         return env["XCTestConfigurationFilePath"] != nil || env["XCTestSessionIdentifier"] != nil
             || NSClassFromString("XCTestCase") != nil
     }
+
+    static func makeModel(testing: Bool) -> AppModel {
+        AppModel(defaults: testing ? EphemeralPreferences() : UserDefaults.standard)
+    }
+
+    private var testing: Bool { Self.isTesting }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !testing else { return }
@@ -208,9 +232,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
 
     /// Moves a clipboard-only screenshot into the capture folder.
     func save(_ media: CapturedMedia) {
-        guard checkExists(media) else { return }
+        guard fileOps.begin(media.url) else { return }
+        guard checkExists(media) else {
+            fileOps.end(media.url)
+            return
+        }
         let folder = model.preferences.folder
         Task { @MainActor in
+            defer { fileOps.end(media.url) }
             do {
                 let saved = try await MediaStore().adopt(media, into: folder)
                 model.capture.updateLatest(media.url, to: saved)
@@ -224,8 +253,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
 
     /// Moves the file to the Trash, where the user can still put it back. Never deletes outright.
     func trash(_ media: CapturedMedia) {
-        guard checkExists(media) else { return }
+        guard fileOps.begin(media.url) else { return }
+        guard checkExists(media) else {
+            fileOps.end(media.url)
+            return
+        }
         Task { @MainActor in
+            defer { fileOps.end(media.url) }
             do {
                 let url = media.url
                 try await Task.detached(priority: .userInitiated) {
@@ -239,6 +273,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             } catch {
                 notice("Couldn’t move the capture to the Trash",
                        text: "Check that you can change files in \(media.url.deletingLastPathComponent().lastPathComponent), then try again in Finder.")
+            }
+        }
+    }
+
+    /// Promotes any playable `.partial.mov` files into normal recordings. Unplayable files are never modified.
+    func recoverUnfinished() {
+        guard !recoveringUnfinished, model.capture.isIdle else { return }
+        let candidates = model.unfinished.filter { $0.pathExtension.lowercased() == "mov" }
+        guard !candidates.isEmpty else { return }
+        recoveringUnfinished = true
+        let naming = FileNaming(model.preferences.values.filenamePattern)
+        Task { @MainActor in
+            defer { recoveringUnfinished = false }
+            let store = MediaStore()
+            var recovered: [CapturedMedia] = []
+            for url in candidates {
+                if let saved = try? await store.recoverUnfinished(url, naming: naming) {
+                    recovered.append(saved)
+                }
+            }
+            model.refreshHistory()
+            if let last = recovered.last {
+                let title = recovered.count == 1 ? "Recovered 1 recording" : "Recovered \(recovered.count) recordings"
+                status?.confirm(title)
+                if recovered.count == 1 {
+                    preview.open(last, model: model)
+                }
+            } else {
+                notice("No playable recordings found",
+                       text: "The unfinished files could not be played and were left untouched. Open them in Finder to inspect them.")
             }
         }
     }

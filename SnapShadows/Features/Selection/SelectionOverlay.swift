@@ -297,6 +297,8 @@ final class SelectorCanvas: NSView {
         case 48: onNextScreen?()
         case 49:
             if target == .display { accept(); return }
+            drag = nil
+            holdingAdjust = false
             selection = bounds.insetBy(dx: bounds.width / 4, dy: bounds.height / 4).integral
         case 123...126:
             guard let selection else { return }
@@ -314,6 +316,8 @@ final class SelectorCanvas: NSView {
     }
 
     private func accept() {
+        drag = nil
+        holdingAdjust = false
         guard let id = screen.displayID else { onCancel?(); return }
         if target == .display {
             onAccept?(DisplayChoice(id: id, region: nil))

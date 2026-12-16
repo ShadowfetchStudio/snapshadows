@@ -29,6 +29,11 @@ struct StagedFile: Sendable {
         url = folder.appendingPathComponent("\(Self.prefix)\(UUID().uuidString).partial.\(fileExtension)")
     }
 
+    init(existingURL: URL, baseName: String) {
+        self.url = existingURL
+        self.baseName = baseName
+    }
+
     static let prefix = "SnapShadows-"
     static let stagedExtensions: Set<String> = ["png", "jpg", "heic", "mov"]
 
@@ -126,9 +131,11 @@ actor MediaStore: MediaStoring {
         }
         candidates.sort { $0.1 > $1.1 }
         var found: [URL] = []
-        for (url, _) in candidates.prefix(400) {
+        let deadline = ContinuousClock.now + .milliseconds(150)
+        for (index, (url, _)) in candidates.prefix(5_000).enumerated() {
             guard found.count < limit, !Task.isCancelled else { break }
-            if CaptureTag.isMarked(url) || isLegacyName(url.lastPathComponent) { found.append(url) }
+            if index >= 400 && ContinuousClock.now >= deadline { break }
+            if isLegacyName(url.lastPathComponent) || CaptureTag.isMarked(url) { found.append(url) }
         }
         return (staged.sorted { $0.1 < $1.1 }.map(\.0), found)
     }
@@ -162,7 +169,12 @@ actor MediaStore: MediaStoring {
         guard folder.isFileURL else { throw CaptureIssue.notWritable }
         let manager = FileManager.default
         let standard = folder.standardizedFileURL
-        if standard == Self.defaultFolder.standardizedFileURL || standard == Self.clipboardFolder.standardizedFileURL {
+        let isClipboard = standard == Self.clipboardFolder.standardizedFileURL
+        if standard == Self.defaultFolder.standardizedFileURL || isClipboard {
+            if isClipboard, let attrs = try? manager.attributesOfItem(atPath: folder.path),
+               attrs[.type] as? FileAttributeType == .typeSymbolicLink {
+                throw CaptureIssue.notWritable
+            }
             do { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
             catch { throw CaptureIssue.notWritable }
         }
@@ -223,8 +235,14 @@ actor MediaStore: MediaStoring {
     /// The temporary copy is removed only after the saved file is in place.
     func adopt(_ media: CapturedMedia, into folder: URL) throws -> CapturedMedia {
         try validate(folder, recording: false)
-        let staged = StagedFile(folder: folder, baseName: media.url.deletingPathExtension().lastPathComponent,
-                                fileExtension: media.url.pathExtension)
+        let values = try? media.url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink != true else {
+            throw CaptureIssue.notWritable
+        }
+        let rawBase = media.url.deletingPathExtension().lastPathComponent
+        let safeBase = FileNaming(rawBase).baseName(mode: media.isImage ? .screenshot : .recording,
+                                                    target: nil, date: Date())
+        let staged = StagedFile(folder: folder, baseName: safeBase, fileExtension: media.url.pathExtension)
         do {
             try FileManager.default.copyItem(at: media.url, to: staged.url)
             let saved = try publish(staged, pixels: media.pixels, movie: media.movie)
@@ -234,6 +252,24 @@ actor MediaStore: MediaStoring {
             // Never delete a staged file. The original stays where it was either way.
             throw staged.preserving(error)
         }
+    }
+
+    /// Promotes a playable `.partial.mov` left by an interrupted session into a normal recording
+    /// using an exclusive rename. Never deletes or alters an unplayable file.
+    func recoverUnfinished(_ url: URL, naming: FileNaming = FileNaming()) async throws -> CapturedMedia {
+        guard url.isFileURL, StagedFile.isStagedName(url.lastPathComponent),
+              url.pathExtension.lowercased() == "mov" else {
+            throw CaptureIssue.invalidMovie
+        }
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink != true else {
+            throw CaptureIssue.invalidMovie
+        }
+        let movie = try await MovieInspector.inspectPlayable(url)
+        let date = values?.contentModificationDate ?? Date()
+        let baseName = naming.baseName(mode: .recording, target: nil, date: date)
+        let staged = StagedFile(existingURL: url, baseName: baseName)
+        return try publish(staged, pixels: movie.pixels, movie: movie)
     }
 
     func finish(_ file: StagedFile, movie: MovieInfo) throws -> CapturedMedia {

@@ -1,6 +1,33 @@
 import AppKit
 import Observation
 
+@MainActor
+protocol PowerActivity: AnyObject {
+    func begin()
+    func end()
+}
+
+/// Prevents idle display and system sleep while a recording is actively capturing.
+/// Explicit manual sleep (e.g. lid close) still delivers `willSleepNotification` and saves cleanly.
+@MainActor
+final class ProcessInfoActivity: PowerActivity {
+    private var token: (any NSObjectProtocol)?
+
+    func begin() {
+        guard token == nil else { return }
+        token = ProcessInfo.processInfo.beginActivity(
+            options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled, .userInitiated],
+            reason: "Recording screen with SnapShadows"
+        )
+    }
+
+    func end() {
+        guard let token else { return }
+        self.token = nil
+        ProcessInfo.processInfo.endActivity(token)
+    }
+}
+
 @MainActor @Observable
 final class CaptureCoordinator {
     typealias Completion = (Result<CapturedMedia, Error>?, CaptureRequest, String?) -> Void
@@ -23,6 +50,7 @@ final class CaptureCoordinator {
     @ObservationIgnored private let screenshot: any ScreenshotCapturing
     @ObservationIgnored private let store: any MediaStoring
     @ObservationIgnored private let makeSession: @MainActor () -> any RecordingSession
+    @ObservationIgnored private let activity: any PowerActivity
     @ObservationIgnored private var captureTask: Task<Void, Never>?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var recorder: (any RecordingSession)?
@@ -31,12 +59,14 @@ final class CaptureCoordinator {
 
     init(permissions: any PermissionChecking, selector: any TargetSelecting,
          screenshot: any ScreenshotCapturing = ScreenshotEngine(), store: any MediaStoring = MediaStore(),
-         makeSession: @escaping @MainActor () -> any RecordingSession = { DirectRecorder() }) {
+         makeSession: @escaping @MainActor () -> any RecordingSession = { DirectRecorder() },
+         activity: any PowerActivity = ProcessInfoActivity()) {
         self.permissions = permissions
         self.selector = selector
         self.screenshot = screenshot
         self.store = store
         self.makeSession = makeSession
+        self.activity = activity
     }
 
     @discardableResult
@@ -112,6 +142,7 @@ final class CaptureCoordinator {
     @discardableResult
     private func transition(_ phase: CapturePhase, _ id: UUID) -> Bool {
         guard lifecycle.transition(phase, for: id) else { return false }
+        if phase == .recording { activity.begin() }
         changed?()
         return true
     }
@@ -149,6 +180,7 @@ final class CaptureCoordinator {
 
     private func beginFinalizing(_ id: UUID) {
         guard lifecycle.token == id else { return }
+        activity.end()
         watchTask?.cancel()
         if let recorder { progress = recorder.status }
         _ = transition(.finalizing, id)
@@ -186,6 +218,7 @@ final class CaptureCoordinator {
 
     private func finish(_ id: UUID, request: CaptureRequest, result: Result<CapturedMedia, Error>?) {
         guard lifecycle.token == id else { return }
+        activity.end()
         watchTask?.cancel()
         watchTask = nil
         captureTask = nil

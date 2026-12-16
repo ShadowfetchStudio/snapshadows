@@ -190,6 +190,7 @@ struct MediaPreview: View {
     @State private var failed = false
     @State var crop: CropRegion?
     @State private var actualSize = false
+    @State private var compactActions = false
     @State private var confirmTrash = false
     @Environment(\.displayScale) private var scale
 
@@ -240,12 +241,11 @@ struct MediaPreview: View {
                         .accessibilityElement(children: .combine)
                         .frame(minWidth: 180, alignment: .leading)
                         Spacer(minLength: 0)
-                        ViewThatFits(in: .horizontal) {
-                            actions.labelStyle(.titleAndIcon)
-                            actions.labelStyle(.iconOnly)
-                        }
-                        .layoutPriority(1)
+                        // One live button set. ViewThatFits keeps hidden branches alive with duplicate shortcuts.
+                        actions.labelStyle(PreviewActionStyle(compact: compactActions))
+                            .layoutPriority(1)
                     }
+                    .onGeometryChange(for: Bool.self) { $0.size.width < 680 } action: { compactActions = $0 }
                 }
             }
             .confirmationDialog("Move “\(media.name)” to the Trash?", isPresented: $confirmTrash) {
@@ -326,5 +326,16 @@ struct MediaPreview: View {
         }
         if !media.isSaved { return copied ? "Copied · Temporary file" : "Temporary file · Save to keep" }
         return copied ? "Saved and copied to the clipboard" : "Saved in \(media.url.deletingLastPathComponent().lastPathComponent)"
+    }
+}
+
+private struct PreviewActionStyle: LabelStyle {
+    let compact: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if compact {
+            Label(configuration).labelStyle(.iconOnly)
+        } else {
+            Label(configuration).labelStyle(.titleAndIcon)
+        }
     }
 }

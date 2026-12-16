@@ -152,6 +152,17 @@ final class SelectionOverlayTests: XCTestCase {
         XCTAssertTrue(outcome.accepted.isEmpty, "A cancelled drag must not report a capture afterwards")
     }
 
+    func testSpaceDuringDragDoesNotAutoCaptureOnMouseUp() throws {
+        let (view, outcome, _) = try canvas()
+        view.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 100, y: 100)))
+        view.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: 200, y: 200)))
+        // Space replaces the outline with a centered selection; releasing the mouse must not auto-capture it.
+        view.keyDown(with: key(49))
+        view.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 200, y: 200)))
+        XCTAssertTrue(outcome.accepted.isEmpty, "Space-centered selection must wait for confirmation")
+        XCTAssertNotNil(pixels(view))
+    }
+
     func testDisplayTargetsAcceptOnClick() throws {
         let (view, outcome, screen) = try canvas(target: .display)
         view.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 10, y: 10)))

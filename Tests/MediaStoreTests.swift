@@ -1,3 +1,6 @@
+import AVFoundation
+import CoreMedia
+import CoreVideo
 import ImageIO
 import XCTest
 @testable import SnapShadows
@@ -219,5 +222,106 @@ final class UnfinishedFileTests: XCTestCase {
         XCTAssertEqual(found.map(\.lastPathComponent), [older.lastPathComponent, newer.lastPathComponent])
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).count, 4)
         XCTAssertEqual(MediaStore.unfinishedFiles(in: folder.appendingPathComponent("missing")), [])
+    }
+
+    /// R2-D3 (closes R1 D9): A capture older than 400 newer unrelated media files in the save folder
+    /// must still be discovered by Recent Captures instead of disappearing silently.
+    func testRecentCapturesFindsTaggedCaptureBehindMoreThan400UnrelatedFiles() throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let manager = FileManager.default
+        let capture = folder.appendingPathComponent("My Shot.png")
+        try Data("shot".utf8).write(to: capture)
+        CaptureTag.mark(capture)
+        try manager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: capture.path)
+
+        let newerDate = Date()
+        for i in 0..<450 {
+            let unrelated = folder.appendingPathComponent("unrelated-\(i).png")
+            try Data("x".utf8).write(to: unrelated)
+            try manager.setAttributes([.creationDate: newerDate.addingTimeInterval(Double(i) * 0.01)], ofItemAtPath: unrelated.path)
+        }
+
+        let recent = MediaStore.recentCaptures(in: folder)
+        XCTAssertEqual(recent.map(\.lastPathComponent), ["My Shot.png"])
+    }
+
+    /// R2-D4: A playable `.partial.mov` (e.g. finalized by replayd after a crash) can be promoted
+    /// into a regular recording via exclusive rename, while corrupt partials are left untouched.
+    func testRecoverUnfinishedPublishesPlayablePartialAndPreservesCorruptPartial() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let playablePartial = StagedFile(folder: folder, mode: .recording).url
+        try await writeMinimalH264Movie(to: playablePartial, width: 64, height: 64)
+
+        let corruptPartial = StagedFile(folder: folder, mode: .recording).url
+        try Data([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70]).write(to: corruptPartial)
+
+        let store = MediaStore()
+        let recovered = try await store.recoverUnfinished(playablePartial, naming: FileNaming("Recovered {date}"))
+        XCTAssertTrue(recovered.url.lastPathComponent.hasPrefix("Recovered "))
+        XCTAssertEqual(recovered.url.pathExtension, "mov")
+        XCTAssertEqual(recovered.pixels, PixelSize(width: 64, height: 64))
+        XCTAssertTrue(CaptureTag.isMarked(recovered.url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: playablePartial.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.url.path))
+
+        do {
+            _ = try await store.recoverUnfinished(corruptPartial)
+            XCTFail("Corrupt partial must not be published")
+        } catch {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: corruptPartial.path),
+                          "Corrupt partial must be preserved untouched")
+        }
+
+        // Non-staged files must be rejected without touching them.
+        do {
+            _ = try await store.recoverUnfinished(recovered.url)
+            XCTFail("Already-published recording must not be treated as staged")
+        } catch {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.url.path))
+        }
+    }
+
+    private func writeMinimalH264Movie(to url: URL, width: Int, height: Int) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height
+            ]
+        )
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
+        XCTAssertEqual(status, kCVReturnSuccess)
+        let pixelBuffer = try XCTUnwrap(buffer)
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        if let base = CVPixelBufferGetBaseAddress(pixelBuffer) {
+            memset(base, 0x80, CVPixelBufferGetBytesPerRow(pixelBuffer) * height)
+        }
+        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+
+        for frame in 0..<4 {
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            XCTAssertTrue(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 30)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, "Writer failed: \(String(describing: writer.error))")
     }
 }

@@ -13,6 +13,7 @@ protocol AppActions: AnyObject {
     func reportCropFailure(_ error: Error)
     func trash(_ media: CapturedMedia)
     func openRecent(_ url: URL)
+    func recoverUnfinished()
     func showAbout()
 }
 
@@ -82,6 +83,10 @@ final class AppModel {
         let existing = unfinished.filter { FileManager.default.fileExists(atPath: $0.path) }
         if !existing.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(existing) }
         refreshHistory()
+    }
+
+    func recoverUnfinished() {
+        actions?.recoverUnfinished()
     }
 
     func start(_ target: CaptureTarget, repeatLast: Bool = false) {
