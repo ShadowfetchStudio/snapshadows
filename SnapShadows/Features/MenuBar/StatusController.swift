@@ -27,6 +27,7 @@ final class StatusController: NSObject {
         guard let button = item.button else { return }
         model.refresh()
         NSApp.activate()
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.contentSize = hosting.view.fittingSize
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()

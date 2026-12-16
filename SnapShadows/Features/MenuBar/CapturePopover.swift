@@ -303,18 +303,21 @@ private struct RecordingQuickSettings: View {
                 .help("Frame rate")
             }
             HStack(spacing: 9) {
-                soundToggle("System", icon: preferences.values.video.systemAudio ? "speaker.wave.2" : "speaker.slash",
+                soundToggle("System", accessibility: "System audio",
+                            icon: preferences.values.video.systemAudio ? "speaker.wave.2" : "speaker.slash",
                             value: $preferences.values.video.systemAudio)
-                soundToggle("Mic", icon: preferences.values.video.microphone ? "mic" : "mic.slash",
+                soundToggle("Mic", accessibility: "Microphone",
+                            icon: preferences.values.video.microphone ? "mic" : "mic.slash",
                             value: $preferences.values.video.microphone)
-                soundToggle("Cursor", icon: "cursorarrow",
+                soundToggle("Cursor", accessibility: "Show pointer",
+                            icon: "cursorarrow",
                             value: $preferences.values.video.cursor)
             }
         }
         .font(.callout)
     }
 
-    private func soundToggle(_ name: String, icon: String, value: Binding<Bool>) -> some View {
+    private func soundToggle(_ name: String, accessibility: String, icon: String, value: Binding<Bool>) -> some View {
         Toggle(isOn: value) {
             Label(name, systemImage: icon)
                 .labelStyle(.titleAndIcon)
@@ -322,7 +325,7 @@ private struct RecordingQuickSettings: View {
         }
         .toggleStyle(.button)
         .controlSize(.regular)
-        .accessibilityLabel(name)
+        .accessibilityLabel(accessibility)
     }
 }
 
@@ -383,6 +386,7 @@ private struct LatestCapture: View {
             }
             .buttonStyle(.plain)
             .help("Open in the preview window")
+            .accessibilityHint("Opens in the preview window")
             Spacer(minLength: 0)
             if media.isImage {
                 Button { model.actions?.copy(media) } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }

@@ -117,6 +117,7 @@ final class InterfaceTests: XCTestCase {
     func testKeyControlsHaveAccessibilityLabels() async throws {
         let model = AppModel(defaults: MemoryPreferences())
         model.recent = [URL(fileURLWithPath: "/tmp/Screenshot 2026-12-15 at 01.00.00.png")]
+        model.unfinished = [URL(fileURLWithPath: "/tmp/SnapShadows-\(UUID().uuidString).partial.mov")]
         let view = NSHostingView(rootView: CapturePopover(model: model))
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: view.fittingSize), styleMask: .borderless,
                               backing: .buffered, defer: false)
@@ -156,7 +157,8 @@ final class InterfaceTests: XCTestCase {
             return (labels, unlabeled)
         }.value
         XCTAssertEqual(unlabeledButtons, 0, "Buttons without a label")
-        for expected in ["Settings", "More options", "Capture Region", "Capture Window", "Capture Display"] {
+        for expected in ["Settings", "More options", "Capture Region", "Capture Window", "Capture Display",
+                         "Recover", "Show unfinished files in Finder"] {
             XCTAssertTrue(labels.contains { $0.contains(expected) }, "Missing \(expected) in \(labels)")
         }
         XCTAssertTrue(labels.contains { $0.contains("Open Screenshot 2026-12-15") }, "Recent captures unlabeled")

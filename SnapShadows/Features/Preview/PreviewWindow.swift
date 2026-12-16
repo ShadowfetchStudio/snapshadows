@@ -59,22 +59,25 @@ enum ImageFile {
     static func copy(_ url: URL, to pasteboard: NSPasteboard = .general) async throws {
         try await ClipboardWrite.perform(on: pasteboard) {
             let payload = try await Task.detached(priority: .userInitiated) { () -> [(String, Data)] in
-                let data = try Data(contentsOf: url)
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let type = CGImageSourceGetType(source) as String?, isReadable(type),
-                      CGImageSourceGetStatus(source) == .statusComplete else {
-                    throw CocoaError(.fileReadCorruptFile)
+                try autoreleasepool {
+                    let data = try Data(contentsOf: url)
+                    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                          let type = CGImageSourceGetType(source) as String?, isReadable(type),
+                          CGImageSourceGetStatus(source) == .statusComplete else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    if type == UTType.png.identifier { return [(type, data)] }
+                    let decodeOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+                    guard let image = CGImageSourceCreateImageAtIndex(source, 0, decodeOptions) else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let png = NSMutableData()
+                    guard let output = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
+                    else { throw CocoaError(.fileWriteUnknown) }
+                    CGImageDestinationAddImage(output, image, nil)
+                    guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
+                    return [(type, data), (UTType.png.identifier, png as Data)]
                 }
-                if type == UTType.png.identifier { return [(type, data)] }
-                guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    throw CocoaError(.fileReadCorruptFile)
-                }
-                let png = NSMutableData()
-                guard let output = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
-                else { throw CocoaError(.fileWriteUnknown) }
-                CGImageDestinationAddImage(output, image, nil)
-                guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
-                return [(type, data), (UTType.png.identifier, png as Data)]
             }.value
             let item = NSPasteboardItem()
             for (type, data) in payload {

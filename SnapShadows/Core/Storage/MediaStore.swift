@@ -208,17 +208,20 @@ actor MediaStore: MediaStoring {
         guard Self.canWrite(format) else { throw CaptureIssue.unsupportedFormat }
         let staged = StagedFile(folder: folder, mode: .screenshot, format: format, naming: naming, target: target)
         do {
-            guard let output = CGImageDestinationCreateWithURL(staged.url as CFURL, format.typeIdentifier as CFString, 1, nil)
-            else { throw CaptureIssue.pngEncoding }
-            let properties: [CFString: Any] = format == .png ? [:] : [kCGImageDestinationLossyCompressionQuality: 0.9]
-            CGImageDestinationAddImage(output, image, properties as CFDictionary)
-            guard CGImageDestinationFinalize(output),
-                  let source = CGImageSourceCreateWithURL(staged.url as CFURL, nil),
-                  CGImageSourceGetStatus(source) == .statusComplete,
-                  let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
-                  decoded.width == image.width, decoded.height == image.height,
-                  CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
-            else { throw CaptureIssue.pngEncoding }
+            try autoreleasepool {
+                guard let output = CGImageDestinationCreateWithURL(staged.url as CFURL, format.typeIdentifier as CFString, 1, nil)
+                else { throw CaptureIssue.pngEncoding }
+                let properties: [CFString: Any] = format == .png ? [:] : [kCGImageDestinationLossyCompressionQuality: 0.9]
+                CGImageDestinationAddImage(output, image, properties as CFDictionary)
+                let decodeOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+                guard CGImageDestinationFinalize(output),
+                      let source = CGImageSourceCreateWithURL(staged.url as CFURL, nil),
+                      CGImageSourceGetStatus(source) == .statusComplete,
+                      let decoded = CGImageSourceCreateImageAtIndex(source, 0, decodeOptions),
+                      decoded.width == image.width, decoded.height == image.height,
+                      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+                else { throw CaptureIssue.pngEncoding }
+            }
             let pixels = PixelSize(width: image.width, height: image.height)
             return try publish(staged, pixels: pixels, movie: nil)
         } catch {
