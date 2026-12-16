@@ -18,24 +18,24 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
   </picture>
 </p>
 
-**Developer preview 0.3.0 · macOS 15 or later.** Recording is experimental. Silent tests on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) and the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16.md) for coverage and open checks.
+**Developer preview 0.3.1 · macOS 15 or later.** Recording is experimental. Silent tests on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) and the [Crucible Round 2 review](.ai-learning/CRUCIBLE_2026-12-16_R2.md) for coverage and open checks.
 
-[Download 0.3.0](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.3.0) · [Changelog](CHANGELOG.md) · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16.md) · [Before and after](docs/DESIGN_REVIEW.md)
+[Download 0.3.1](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.3.1) · [Changelog](CHANGELOG.md) · [Crucible Round 2 review](.ai-learning/CRUCIBLE_2026-12-16_R2.md) · [Before and after](docs/DESIGN_REVIEW.md)
 
 The download is signed for development and not notarized, so macOS may block the first launch. See [First launch](#first-launch).
 
-## What's new in 0.3.0
+## What's new in 0.3.1
 
-- A region screenshot is taken as soon as you release the mouse. Hold **Shift** while dragging to adjust the outline first, or turn this off in **Settings → General**.
-- Crop a screenshot in the preview, then save, copy or share only the selection. The original file stays unchanged.
-- A recording onto a filling disk now stops and saves when free space drops below 128 MB. Before, the check read a stale value and the movie could be left unplayable.
-- Recordings that macOS stops, revoked screen access and a save drive disconnected during a recording are explained in plain words instead of system error text.
+- **One-click recovery** for playable `.partial.mov` recordings left by an interrupted session, right from the capture panel (unplayable files stay untouched).
+- **Idle-sleep prevention** keeps your Mac and display awake while a recording is active.
+- **Recent Captures** now finds tagged captures in busy folders behind more than 400 unrelated files (up to 5,000 candidates within a 150 ms budget).
+- **Safer file operations and overlay refinements:** serialized Save/Trash actions per file, `Space` during a region drag stays in adjust mode instead of auto-capturing on mouse-up, single live shortcut bar in the preview window, live Reduce Motion popover updates, and clearer VoiceOver labels.
 
-This release includes the 0.2.3 candidate, which was never published. See the [changelog](CHANGELOG.md) for the full list.
+See the [changelog](CHANGELOG.md) for the full list.
 
 ## Build and run
 
-The app runs on macOS 15 or later. Building it needs Xcode with the macOS 26 SDK or newer, because the floating preview uses Liquid Glass on macOS 26 and later; 0.3.0 was built and tested with Xcode 27.1. The project uses Swift 6 and Apple frameworks. There are no external packages to install.
+The app runs on macOS 15 or later. Building it needs Xcode with the macOS 26 SDK or newer, because the floating preview uses Liquid Glass on macOS 26 and later; 0.3.1 was built and tested with Xcode 27.1. The project uses Swift 6 and Apple frameworks. There are no external packages to install.
 
 ```sh
 git clone https://github.com/ShadowfetchStudio/snapshadows.git

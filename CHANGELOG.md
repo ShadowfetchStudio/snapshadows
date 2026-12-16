@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.3.1 — 2026-12-16
+
+Crucible Round 2 reliability, recovery, accessibility and security refinements (build 8).
+
+**Recording and recovery**
+- Recover playable `.partial.mov` files left by an interrupted session directly from the capture panel with a new **Recover** button. SnapShadows verifies playability, duration, H.264 video track and decodes a real frame before promoting via `RENAME_EXCL`; unplayable files are never modified or deleted.
+- Keep the Mac and display awake during active recordings using a balanced `ProcessInfo` activity assertion, released on finalization or failure.
+
+**Recent captures, previews and region selection**
+- Recent Captures now scans past 400 unrelated files in busy folders (up to 5,000 candidates within a 150 ms budget) so tagged captures remain visible in folders like Desktop or Downloads.
+- Serialize Save and Move to Trash per file URL so rapid double-clicks or concurrent actions no longer race or trigger spurious alerts.
+- Pressing **Space** during an active mouse drag in the region overlay now keeps adjust mode active instead of auto-capturing on mouse-up.
+- Replace duplicate toolbar shortcut layouts in the preview window with a single live action bar.
+- Avoid caching decoded verification/clipboard bitmaps in ImageIO and drain them inside `autoreleasepool`.
+
+**Accessibility, security and tests**
+- Refresh the menu-bar popover's Reduce Motion animation setting live each time it opens.
+- Announce clearer VoiceOver labels for recording quick toggles (`System audio`, `Microphone`, `Show pointer`) and recovery actions.
+- Reject symlink sources and symlinked clipboard directories in `MediaStore`, and sanitize adopted filenames (including Unicode bidi overrides).
+- Isolate the XCTest host from `UserDefaults.standard` using `EphemeralPreferences`.
+- 81 automated tests (up from 74 in 0.3.0), verified clean under Debug, Thread Sanitizer (TSan), and Address/Undefined Behavior Sanitizer (ASan/UBSan). See the [Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md).
+
 ## 0.3.0 — 2026-12-16
 
 Changes since the 0.2.1 release. This includes the 0.2.3 (6) local candidate, which was never published.
