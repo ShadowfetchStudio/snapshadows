@@ -54,7 +54,7 @@ final class CaptureCoordinator {
             } catch is CancellationError {
                 self.finish(id, request: request, result: nil)
             } catch {
-                self.finish(id, request: request, result: Task.isCancelled ? nil : .failure(error))
+                self.finish(id, request: request, result: Task.isCancelled ? nil : .failure(CaptureIssue.explaining(error)))
             }
         }
         changed?()

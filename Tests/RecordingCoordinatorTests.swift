@@ -1,0 +1,279 @@
+import AppKit
+import ScreenCaptureKit
+import XCTest
+@testable import SnapShadows
+
+/// Stands in for ScreenCaptureKit's recorder so the coordinator's recording lifecycle can be
+/// driven without screen access. The staged file is written like a real recorder writes it.
+@MainActor
+private final class ScriptedSession: RecordingSession {
+    var status = RecordingStatus(elapsed: 1, bytes: 3)
+    var startsAtOnce = true
+    var failure: Error?
+    private(set) var stops = 0
+    private(set) var file: StagedFile?
+    private var started: (@MainActor () -> Void)?
+    private var finalizing: (@MainActor (String?) -> Void)?
+    private var waiting: CheckedContinuation<MovieInfo, Error>?
+    var onRecord: ((ScriptedSession) -> Void)?
+    private var stopRequested = false
+
+    func record(target: ResolvedTarget, options: RecordingOptions, file: StagedFile,
+                started: @escaping @MainActor () -> Void,
+                finalizing: @escaping @MainActor (String?) -> Void) async throws -> MovieInfo {
+        self.file = file
+        self.started = started
+        self.finalizing = finalizing
+        try Data(repeating: 7, count: 64).write(to: file.url)
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
+            if startsAtOnce { started() }
+            onRecord?(self)
+            // Like DirectRecorder, honor a stop that arrived before the recorder was running.
+            if stopRequested { complete() }
+        }
+    }
+
+    func begin() { started?() }
+
+    /// What ScreenCaptureKit does when the stream stops on its own, e.g. after access was revoked.
+    func interrupt(_ notice: String) {
+        finalizing?(notice)
+        stop()
+    }
+
+    func stop() {
+        stops += 1
+        stopRequested = true
+        finalizing?(nil)
+        complete()
+    }
+
+    private func complete() {
+        let continuation = waiting
+        waiting = nil
+        if let failure, let file {
+            continuation?.resume(throwing: file.preserving(failure))
+        } else {
+            continuation?.resume(returning: MovieInfo(pixels: .init(width: 1920, height: 1080), duration: 1,
+                                                      audioTracks: 0, nominalFPS: 60))
+        }
+    }
+}
+
+@MainActor
+private final class ImmediateTarget: TargetSelecting {
+    let target: ResolvedTarget
+    init(_ target: ResolvedTarget) { self.target = target }
+    func select(_ request: CaptureRequest) async throws -> ResolvedTarget { target }
+    func cancel() {}
+    func cleanUp() {}
+}
+
+@MainActor
+private final class Allowed: PermissionChecking {
+    func authorize(_ request: CaptureRequest) async throws {}
+}
+
+@MainActor
+private struct SolidScreenshot: ScreenshotCapturing {
+    func capture(_ target: ResolvedTarget) async throws -> CGImage {
+        let context = CGContext(data: nil, width: target.pixels.width, height: target.pixels.height,
+                                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(red: 0.2, green: 0.6, blue: 0.3, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: target.pixels.width, height: target.pixels.height))
+        return context.makeImage()!
+    }
+}
+
+/// Free space as the volume would report it, changed by the test while a recording runs.
+private final class Volume: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes: Int64
+    private(set) var reads = 0
+    init(_ bytes: Int64) { self.bytes = bytes }
+    func set(_ value: Int64) { lock.withLock { bytes = value } }
+    func available(_ url: URL) -> Int64? { lock.withLock { reads += 1; return bytes } }
+}
+
+private struct Run {
+    let result: Result<CapturedMedia, Error>?
+    let warning: String?
+    let phases: [CapturePhase]
+}
+
+final class RecordingCoordinatorTests: XCTestCase {
+    private static let gib: Int64 = 1 << 30
+
+    @MainActor
+    private func record(_ capture: CaptureCoordinator, _ request: CaptureRequest,
+                        whenRecording: @escaping (CaptureCoordinator) -> Void = { _ in }) async -> Run {
+        var phases: [CapturePhase] = []
+        capture.changed = { [weak capture] in
+            guard let capture, phases.last != capture.phase else { return }
+            phases.append(capture.phase)
+            if capture.phase == .recording { whenRecording(capture) }
+        }
+        return await withCheckedContinuation { (waiting: CheckedContinuation<Run, Never>) in
+            capture.completed = { result, _, warning in
+                waiting.resume(returning: Run(result: result, warning: warning, phases: phases))
+            }
+            XCTAssertTrue(capture.start(request))
+        }
+    }
+
+    private func target(displayID: CGDirectDisplayID? = nil, windowID: CGWindowID? = nil) -> ResolvedTarget {
+        ResolvedTarget(filter: SCContentFilter(), pixels: PixelSize(width: 1920, height: 1080),
+                       displayID: displayID, windowID: windowID)
+    }
+
+    private func request(_ folder: URL, mode: CaptureMode = .recording, target: CaptureTarget = .display) -> CaptureRequest {
+        CaptureRequest(mode: mode, target: target, folder: folder,
+                       video: RecordingOptions(preset: .fullHD, frameRate: .sixty))
+    }
+
+    /// Lists every file left in the folder, so a test can prove nothing was lost or left staged.
+    private func contents(_ folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    @MainActor
+    func testLowDiskDuringARecordingStopsAndSavesWhatWasRecorded() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let volume = Volume(4 * Self.gib)
+        let store = MediaStore(capacity: { volume.available($0) })
+        let session = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         store: store, makeSession: { session })
+        let run = await record(capture, request(folder)) { _ in
+            // The disk fills while recording, below the 128 MiB needed to finish the movie.
+            volume.set(100 << 20)
+        }
+        guard case .success(let media) = run.result else { return XCTFail("\(String(describing: run.result))") }
+        XCTAssertEqual(run.warning, CaptureIssue.insufficientDisk.errorDescription)
+        XCTAssertEqual(run.phases, [.preparing, .selecting, .starting, .recording, .finalizing, .idle])
+        XCTAssertEqual(session.stops, 1)
+        XCTAssertEqual(try contents(folder), [media.url.lastPathComponent], "Saved, and no staged file left")
+        XCTAssertTrue(capture.isIdle)
+    }
+
+    @MainActor
+    func testClosedWindowOrDisconnectedDisplayStopsAndSaves() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // A window number that no process owns: the watcher sees it disappear.
+        let session = ScriptedSession()
+        let window = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(windowID: 0x7FFF_FFF0)),
+                                        store: MediaStore(capacity: { _ in 4 * Self.gib }), makeSession: { session })
+        let closed = await record(window, request(folder, target: .window))
+        XCTAssertEqual(closed.warning, "The recorded window closed.")
+        XCTAssertNotNil(try? closed.result?.get())
+
+        // A display that is not connected: the screen-change notification stops the recording.
+        let display = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 0xDEAD_0001)),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }),
+                                         makeSession: { ScriptedSession() })
+        let unplugged = await record(display, request(folder)) { capture in
+            capture.screensChanged()
+        }
+        XCTAssertEqual(unplugged.warning, "The selected display disconnected.")
+        XCTAssertNotNil(try? unplugged.result?.get())
+        XCTAssertEqual(try contents(folder).filter(StagedFile.isStagedName), [])
+    }
+
+    @MainActor
+    func testScreenAccessRevokedMidRecordingExplainsAndKeepsTheFile() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // ScreenCaptureKit's own wording, as reported when access is withdrawn.
+        let declined = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue,
+                               userInfo: [NSLocalizedDescriptionKey: "The user declined TCCs for application, window, display capture"])
+        XCTAssertEqual(CaptureIssue.explaining(declined) as? CaptureIssue, .screenPermission)
+        let full = NSError(domain: SCStreamErrorDomain, code: -3822)
+        XCTAssertEqual(CaptureIssue.explaining(full) as? CaptureIssue, .insufficientDisk)
+        let other = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userStopped.rawValue)
+        XCTAssertEqual((CaptureIssue.explaining(other) as NSError).code, other.code)
+        XCTAssertEqual((CaptureIssue.explaining(CocoaError(.fileNoSuchFile)) as? CocoaError)?.code, .fileNoSuchFile)
+
+        // The stream stops on its own and the recorder still finalizes: the movie is saved with a notice.
+        let saved = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }), makeSession: { saved })
+        let notice = CaptureIssue.explaining(declined).localizedDescription
+        let run = await record(capture, request(folder)) { _ in saved.interrupt(notice) }
+        XCTAssertEqual(run.warning, CaptureIssue.screenPermission.errorDescription)
+        XCTAssertNotNil(try? run.result?.get())
+
+        // The recorder fails instead: the partial movie stays where it is and the error points to it.
+        let failed = ScriptedSession()
+        failed.failure = CaptureIssue.explaining(declined)
+        let broken = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                        store: MediaStore(capacity: { _ in 4 * Self.gib }), makeSession: { failed })
+        let lost = await record(broken, request(folder)) { _ in failed.interrupt(notice) }
+        guard case .failure(let error) = lost.result, let issue = error as? CaptureIssue,
+              let partial = issue.recoveryURL else { return XCTFail("\(String(describing: lost.result))") }
+        XCTAssertTrue(issue.errorDescription?.hasPrefix(CaptureIssue.screenPermission.errorDescription!) == true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path), "Never delete the partial recording")
+        XCTAssertEqual(partial.lastPathComponent, failed.file?.url.lastPathComponent)
+        XCTAssertTrue(broken.isIdle)
+    }
+
+    /// Start, stop and cancel in quick succession at every phase, mixing screenshots in.
+    @MainActor
+    func testRapidStartStopAndCaptureSpamAlwaysReturnToIdle() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var sessions: [ScriptedSession] = []
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         screenshot: SolidScreenshot(),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }),
+                                         makeSession: {
+                                             let session = ScriptedSession()
+                                             session.startsAtOnce = sessions.count % 3 != 0
+                                             sessions.append(session)
+                                             return session
+                                         })
+        var saved = 0, cancelled = 0
+        for cycle in 0..<36 {
+            let mode: CaptureMode = cycle % 4 == 3 ? .screenshot : .recording
+            var phases: [CapturePhase] = []
+            capture.changed = { [weak capture] in
+                guard let capture, phases.last != capture.phase else { return }
+                phases.append(capture.phase)
+                switch (cycle % 3, capture.phase) {
+                case (0, .preparing), (1, .selecting): capture.cancel()
+                case (_, .starting), (_, .recording):
+                    // Duplicate stops, as from the hotkey and the menu together, must be harmless.
+                    capture.stop()
+                    capture.stop()
+                    // A recorder that had not started yet still finishes once it is told to stop.
+                    if let last = sessions.last, !last.startsAtOnce { last.begin() }
+                default: break
+                }
+                if capture.phase != .idle {
+                    XCTAssertFalse(capture.start(self.request(folder)), "Only one capture at a time")
+                }
+            }
+            let result = await withCheckedContinuation { (waiting: CheckedContinuation<Result<CapturedMedia, Error>?, Never>) in
+                capture.completed = { result, _, _ in waiting.resume(returning: result) }
+                XCTAssertTrue(capture.start(request(folder, mode: mode)))
+            }
+            switch result {
+            case .success: saved += 1
+            case nil: cancelled += 1
+            case .failure(let error): XCTFail("Cycle \(cycle): \(error)")
+            }
+            XCTAssertTrue(capture.isIdle)
+            XCTAssertNil(capture.request)
+        }
+        XCTAssertEqual(saved + cancelled, 36)
+        XCTAssertGreaterThan(saved, 0)
+        XCTAssertGreaterThan(cancelled, 0)
+        XCTAssertTrue(sessions.allSatisfy { $0.stops <= 1 }, "\(sessions.map(\.stops))")
+        let files = try contents(folder)
+        XCTAssertEqual(files.filter(StagedFile.isStagedName), [], "Every finished capture was published")
+        XCTAssertEqual(files.count, saved)
+    }
+}

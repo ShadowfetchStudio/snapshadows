@@ -29,6 +29,16 @@ struct ResolvedTarget {
         }
     }
 
+    /// A target with known geometry, for tests that replace the recorder and the screenshot engine.
+    init(filter: SCContentFilter, pixels: PixelSize, sourceRect: CGRect? = nil,
+         displayID: CGDirectDisplayID? = nil, windowID: CGWindowID? = nil) {
+        self.filter = filter
+        self.sourceRect = sourceRect
+        self.pixels = pixels
+        self.displayID = displayID
+        self.windowID = windowID
+    }
+
     func configuration(video: RecordingOptions? = nil) throws -> SCStreamConfiguration {
         let output = try video.map { try pixels.fitted(to: $0.preset) } ?? pixels
         let config = SCStreamConfiguration()
@@ -86,5 +96,20 @@ protocol TargetSelecting: AnyObject {
 extension NSScreen {
     var displayID: CGDirectDisplayID? {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+}
+
+extension CaptureIssue {
+    /// ScreenCaptureKit describes some failures in system terms ("declined TCCs"). Use the app's
+    /// own wording where it gives the person a next step. Everything else passes through.
+    static func explaining(_ error: Error) -> Error {
+        let system = error as NSError
+        guard system.domain == SCStreamErrorDomain else { return error }
+        switch system.code {
+        case SCStreamError.Code.userDeclined.rawValue: return CaptureIssue.screenPermission
+        // SCStreamError.Code.insufficientStorage, macOS 27 and later.
+        case -3822: return CaptureIssue.insufficientDisk
+        default: return error
+        }
     }
 }

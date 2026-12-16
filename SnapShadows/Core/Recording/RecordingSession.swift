@@ -107,7 +107,7 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             }
             return try await MovieInspector.inspect(file.url, expected: expected, expectsAudio: options.expectsAudio)
         } catch {
-            throw file.preserving(error)
+            throw file.preserving(CaptureIssue.explaining(error))
         }
     }
 
@@ -141,7 +141,7 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
                 guard let self, let error, !self.gate.completed else { return }
                 // A stop error can race the output's final callback. Give it time to flush.
                 self.stopError = error
-                self.onFinalizing?(error.localizedDescription)
+                self.onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
             }
         }
     }
@@ -155,7 +155,7 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     private func interrupted(_ error: Error) {
         guard !gate.completed else { return }
         stopError = error
-        onFinalizing?(error.localizedDescription)
+        onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
         if !gate.stopRequested { stop() }
     }
 
