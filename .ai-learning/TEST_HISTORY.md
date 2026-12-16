@@ -1,5 +1,9 @@
 # Test history
 
+**SnapShadows 0.3.1 build 9 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Run `swift scripts/promote.swift --test` to repeat publication checks. The 1,000-swap trial and rejection cases passed.
+
 | Date | Commit/cycle | Suite | Result |
 | --- | --- | --- | --- |
 | 2026-12-15 | 1d083fa baseline | XCTest (Debug) | 28 passed, 0 failed, 0 Swift warnings |

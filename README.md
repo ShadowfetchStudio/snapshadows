@@ -2,6 +2,9 @@
   <img src="SnapShadows/Resources/Assets.xcassets/AppIcon.appiconset/SnapShadows-128@2x.png" width="112" height="112" alt="SnapShadows SP icon">
 </p>
 <h1 align="center">SnapShadows</h1>
+
+**Source candidate · 0.3.1 build 9** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
+
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
 SnapShadows lives in the menu bar. Select a region, a window, or a display, then save a full-resolution screenshot (PNG, JPEG or HEIC), copy it to the clipboard, or record an H.264 movie at up to 60 fps. A small floating preview lets you copy, save, reveal or trash each capture right away, and recent captures are one click away in the panel. Files stay in the folder you choose. The app has no account, telemetry, watermark, or recording time limit.

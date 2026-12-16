@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### SnapShadows for Mac · 0.3.1 build 9
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md).
+
 ## 0.3.1 — 2026-12-16
 
 Crucible Round 2 reliability, recovery, accessibility and security refinements (build 8).

@@ -1,5 +1,9 @@
 # Session handoff
 
+**SnapShadows 0.3.1 build 9 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement.
+
 **2026-12-15, Claude Code, cycle 1.** Audited the full source (3.8k lines), reproduced the 28-test baseline and the live capture probe, then:
 - fixed recorder watchdogs to use the suspending clock so a stop at system sleep does not time out on wake;
 - added a panel notice listing leftover `SnapShadows-<UUID>.partial.*` files from interrupted sessions, with Show in Finder (never deletes);
