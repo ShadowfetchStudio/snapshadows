@@ -149,6 +149,11 @@ actor MediaStore: MediaStoring {
     }
 
     nonisolated static func availableBytes(at url: URL) throws -> Int64? {
+        // URLs cache resource values until a run loop turns, which never happens on this actor's
+        // threads. A recording checks the same folder URL every 3 s, so read fresh values each time,
+        // or the low-disk stop never fires and a full disk leaves an unplayable movie.
+        var url = url
+        url.removeAllCachedResourceValues()
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
         return values.volumeAvailableCapacity.map { Int64($0) } ?? values.volumeAvailableCapacityForImportantUsage
     }

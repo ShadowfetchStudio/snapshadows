@@ -75,6 +75,26 @@ final class MediaStoreTests: XCTestCase {
         XCTAssertThrowsError(try policy.check(nil, starting: true))
     }
 
+    /// A recording checks the same folder URL every 3 s from the store's threads, which have no run
+    /// loop to clear URL resource caches. A cached value hid a filling disk until the movie broke.
+    func testFreeSpaceIsReadFreshForTheSameFolderURL() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (before, after) = try await Task.detached { () -> (Int64, Int64) in
+            let before = try XCTUnwrap(MediaStore.availableBytes(at: folder))
+            let filler = folder.appendingPathComponent("filler.bin")
+            XCTAssertTrue(FileManager.default.createFile(atPath: filler.path, contents: nil))
+            let handle = try FileHandle(forWritingTo: filler)
+            let chunk = Data(repeating: 0xA5, count: 1 << 20)
+            for _ in 0..<128 { try handle.write(contentsOf: chunk) }
+            try handle.synchronize()
+            try handle.close()
+            return (before, try XCTUnwrap(MediaStore.availableBytes(at: folder)))
+        }.value
+        // Other processes may write meanwhile, which only widens the gap.
+        XCTAssertGreaterThan(before - after, 64 << 20, "Free space did not drop after writing 128 MiB")
+    }
+
     @MainActor
     func testPNGCanBeDecodedAtExactPixelSize() async throws {
         let folder = try TestFolder.make()
