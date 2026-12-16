@@ -69,6 +69,12 @@ schemes:
     test:
       config: Debug
       gatherCoverageData: true
+      # Symbolicate failures in xcodebuild, not in the test host. In-process symbolication reads
+      # object files from DerivedData; on an external volume that makes the host request
+      # removable-volume access, so a failing assertion hung for the whole time allowance behind
+      # a macOS permission prompt instead of reporting the failure.
+      commandLineArguments:
+        "-XCTDisableAggressiveSymbolication YES": true
       environmentVariables:
         TMPDIR: "$(PROJECT_TEMP_DIR)/"
       targets:
