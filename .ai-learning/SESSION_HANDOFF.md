@@ -42,3 +42,16 @@ Open: frame delivery drops after ~5 minutes without user input (harness window; 
 ## Release prep 0.3.0 (7) · 16 December 2026 · branch release/0.3.0 (not pushed)
 
 Worktree `scratch/release/snapshadows` from main 6652912. Version set in project.yml and regenerated with XcodeGen. CHANGELOG 0.3.0 folds in Unreleased and the unpublished 0.2.3 (6) candidate; an empty Unreleased heading stays. README: current version, what's new, download and checksum steps, the Apple Development and not-notarized caveat, and the real build requirement (macOS 26 SDK; the app runs on macOS 15). Tests, Release build, package and clean launch: see docs/VERIFICATION.md. Nothing tagged, pushed or published; a coordinating session publishes. Make release ZIPs with `ditto -c -k --keepParent --norsrc --noextattr`: without the two flags the ZIP carries `._` provenance entries and the app fails `codesign --verify` after a plain `unzip`.
+
+## Crucible Round 2 · 16 December 2026 · branch crucible/2026-12-16-r2 (not pushed)
+
+Full report: [CRUCIBLE_2026-12-16_R2.md](CRUCIBLE_2026-12-16_R2.md) (R1 report preserved untouched). Score **77 → 84 / 100**, Readiness **CONDITIONAL**.
+Fixed with 7 new regression tests (74 → 81 XCTest cases; Debug, TSan, and ASan/UBSan all 81/81 green):
+- XCTest host isolated from `UserDefaults.standard` via `EphemeralPreferences` (closes R1 D10).
+- Per-URL `FileOperationGate` serializing `save(_:)` and `trash(_:)` (closes R1 D11).
+- Time-bounded Recent Captures scan past 400 unrelated files up to 5,000 / 150 ms (closes R1 D9).
+- One-click **Recover** for playable `.partial.mov` files via `MovieInspector.inspectPlayable` + `MediaStore.recoverUnfinished` (`RENAME_EXCL`, never deletes corrupt files).
+- Balanced `ProcessInfoActivity` idle-sleep assertion during active recordings.
+- Symlink rejection in `MediaStore.validate` (`clipboardFolder`) and `MediaStore.adopt`, plus basename sanitization and bidi-override test.
+- Single live shortcut bar in `MediaPreview`, `Space`-during-drag fix in `SelectorCanvas`, `autoreleasepool` + `kCGImageSourceShouldCache: false` in image verification/copy, live Reduce Motion popover refresh, and clearer VoiceOver labels.
+Bounded 60 s 1080p60 live recording passed (3,372 frames, 56.15 fps, 0 gaps > 50 ms, flat 59.8 MB footprint, full FFmpeg decode). Release universal build + `--norsrc --noextattr` ZIP + SHA-256 + clean-home launch verified in scratch. Remaining gates: Developer ID + notarization, human screen/audio/VoiceOver pass, D7 visible-window check, and pushing for CI.
