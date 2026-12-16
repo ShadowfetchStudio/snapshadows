@@ -13,6 +13,7 @@
 //   RecordingEndurance record <folder> <1080|720|480|native> <30|60> <seconds> [window-width-points]
 //   RecordingEndurance analyze <movie>
 //   RecordingEndurance scan <folder>
+//   RecordingEndurance churn <folder> <cycles>   (start and stop at every stage of startup)
 import AppKit
 import AVFoundation
 import Darwin
@@ -151,6 +152,17 @@ enum ProcessSample {
         return (Double(info.resident_size) / 1_048_576, Double(info.phys_footprint) / 1_048_576)
     }
 
+    /// Seconds since the last keyboard or mouse event in this login session. Read-only, no permission.
+    static func idleSeconds() -> Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    /// Whether the login session's screen is locked. ScreenCaptureKit delivers fewer frames then.
+    static func screenLocked() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return (session?["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
+
     static func cpuSeconds() -> Double {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
@@ -163,6 +175,8 @@ enum ProcessSample {
 @MainActor
 struct RecordingEndurance {
     static func main() {
+        // Line-buffer output so samples reach the log while a long run is still going.
+        setvbuf(stdout, nil, _IOLBF, 0)
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         // A background tool is a candidate for App Nap, which would throttle the pattern.
@@ -175,6 +189,7 @@ struct RecordingEndurance {
                 case "record": try await record(Array(arguments.dropFirst()))
                 case "analyze": try await analyze(Array(arguments.dropFirst()))
                 case "scan": scan(Array(arguments.dropFirst()))
+                case "churn": try await churn(Array(arguments.dropFirst()))
                 default: throw CocoaError(.featureUnsupported)
                 }
                 ProcessInfo.processInfo.endActivity(activity)
@@ -199,26 +214,8 @@ struct RecordingEndurance {
         let store = MediaStore()
         try await store.validate(folder, recording: true)
 
-        let pattern = Pattern(size: size)
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        // Below the desktop picture: on a display, so it is composited and captured, yet never visible.
-        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
-        window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
-        window.contentView = pattern
-        window.setFrame(CGRect(origin: .zero, size: size), display: true)
-        window.orderBack(nil)
+        let (window, pattern, source) = try await hiddenWindow(size: size)
         defer { pattern.stop(); window.orderOut(nil); window.close() }
-        pattern.start()
-        try await Task.sleep(for: .milliseconds(500))
-
-        let content = try await SCShareableContent.currentProcess
-        guard let source = content.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
-            throw CaptureIssue.targetLost
-        }
         let screen = window.screen
         print("CONFIG preset=\(preset.label) fps=\(rate.rawValue) seconds=\(seconds) window=\(Int(size.width))x\(Int(size.height)) "
               + "display=\(screen?.localizedName ?? "none") refresh=\(screen?.maximumFramesPerSecond ?? 0) "
@@ -252,9 +249,10 @@ struct RecordingEndurance {
                     let tickRate = Double(ticks - lastTicks) / ((now - last) / .seconds(1))
                     last = now
                     lastTicks = ticks
-                    print(String(format: "SAMPLE wall=%.1f media=%.2f bytes=%lld rss_mb=%.1f footprint_mb=%.1f cpu_s=%.2f pattern_hz=%.1f phase=%@",
+                    print(String(format: "SAMPLE wall=%.1f media=%.2f bytes=%lld rss_mb=%.1f footprint_mb=%.1f cpu_s=%.2f pattern_hz=%.1f phase=%@ idle_s=%.0f locked=%d",
                                  wall, capture.progress.elapsed, capture.progress.bytes, memory.resident,
-                                 memory.footprint, ProcessSample.cpuSeconds(), tickRate, capture.phase.label))
+                                 memory.footprint, ProcessSample.cpuSeconds(), tickRate, capture.phase.label,
+                                 ProcessSample.idleSeconds(), ProcessSample.screenLocked() ? 1 : 0))
                     if wall >= Double(seconds) {
                         stopAt = .now
                         capture.stop()
@@ -283,6 +281,108 @@ struct RecordingEndurance {
                      saved.url.path, saved.pixels.description, movie.duration, movie.nominalFPS, saved.byteCount,
                      startup, finalize, memory.resident, memory.footprint, ProcessSample.cpuSeconds(),
                      phases.map(\.label).joined(separator: ">")))
+    }
+
+    /// A window of this process below the desktop picture, showing the numbered pattern.
+    fileprivate static func hiddenWindow(size: CGSize) async throws -> (NSWindow, Pattern, SCWindow) {
+        let pattern = Pattern(size: size)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        // Below the desktop picture: on a display, so it is composited and captured, yet never visible.
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
+        window.contentView = pattern
+        window.setFrame(CGRect(origin: .zero, size: size), display: true)
+        window.orderBack(nil)
+        pattern.start()
+        try await Task.sleep(for: .milliseconds(500))
+        let content = try await SCShareableContent.currentProcess
+        guard let source = content.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
+            pattern.stop()
+            window.close()
+            throw CaptureIssue.targetLost
+        }
+        return (window, pattern, source)
+    }
+
+    /// Starts and stops real recordings at every stage of startup, back to back, through one
+    /// coordinator as the app uses it. Each stop must end in a published movie or an error
+    /// that names the kept file; nothing may be left behind silently.
+    static func churn(_ arguments: [String]) async throws {
+        guard arguments.count >= 2, let cycles = Int(arguments[1]), cycles > 0 else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let folder = URL(fileURLWithPath: arguments[0], isDirectory: true)
+        let size = CGSize(width: 1280, height: 720)
+        let (window, pattern, source) = try await hiddenWindow(size: size)
+        defer { pattern.stop(); window.orderOut(nil); window.close() }
+        let capture = CaptureCoordinator(permissions: NoPrompts(), selector: HiddenWindowTarget(source), store: MediaStore())
+        let options = RecordingOptions(preset: .hd, frameRate: .sixty, systemAudio: false, microphone: false,
+                                       cursor: false, showClicks: false)
+        let request = CaptureRequest(mode: .recording, target: .window, folder: folder, video: options)
+        // Where to stop: as soon as the stream is starting, 100 ms into startup, the moment the
+        // first frame is written, and 0.3 s and 2 s into the recording.
+        let plans: [(String, CapturePhase, Int)] = [("starting+0", .starting, 0), ("starting+100ms", .starting, 100),
+                                                    ("recording+0", .recording, 0), ("recording+300ms", .recording, 300),
+                                                    ("recording+2s", .recording, 2000)]
+        let memoryBefore = ProcessSample.memory()
+        var saved = 0, failed = 0, slowest = 0.0
+        var failures: [String: Int] = [:]
+        for cycle in 0..<cycles {
+            let (label, phase, delay) = plans[cycle % plans.count]
+            var stopAt: ContinuousClock.Instant?
+            var armed = false
+            capture.changed = { [weak capture] in
+                guard let capture, !armed, capture.phase == phase else { return }
+                armed = true
+                Task { @MainActor in
+                    if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                    stopAt = .now
+                    capture.stop()
+                }
+            }
+            let began = ContinuousClock.now
+            let outcome: (CapturedMedia?, Error?, String?) = await withCheckedContinuation { waiting in
+                capture.completed = { result, _, warning in
+                    switch result {
+                    case .success(let media): waiting.resume(returning: (media, nil, warning))
+                    case .failure(let error): waiting.resume(returning: (nil, error, warning))
+                    case nil: waiting.resume(returning: (nil, CancellationError(), warning))
+                    }
+                }
+                guard capture.start(request) else {
+                    waiting.resume(returning: (nil, CaptureIssue.recording("did not start"), nil))
+                    return
+                }
+            }
+            let end = ContinuousClock.now
+            let stopToDone = stopAt.map { (end - $0) / .milliseconds(1) } ?? -1
+            slowest = max(slowest, stopToDone)
+            let total = (end - began) / .milliseconds(1)
+            if let media = outcome.0 {
+                saved += 1
+                print(String(format: "CYCLE %d %@ saved duration=%.2f bytes=%lld stop_to_done_ms=%.0f total_ms=%.0f warning=%@",
+                             cycle, label, media.movie?.duration ?? -1, media.byteCount, stopToDone, total, outcome.2 ?? "-"))
+            } else {
+                failed += 1
+                let text = (outcome.1?.localizedDescription ?? "-").replacingOccurrences(of: "\n", with: " ")
+                failures[label + ": " + text, default: 0] += 1
+                print(String(format: "CYCLE %d %@ failed stop_to_done_ms=%.0f total_ms=%.0f error=%@ kept=%@",
+                             cycle, label, stopToDone, total, text,
+                             (outcome.1 as? CaptureIssue)?.recoveryURL?.lastPathComponent ?? "-"))
+            }
+            guard capture.isIdle else { throw CaptureIssue.recording("coordinator not idle after cycle \(cycle)") }
+        }
+        let memoryAfter = ProcessSample.memory()
+        let (unfinished, _) = MediaStore.history(in: folder, limit: 0)
+        let movies = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasSuffix(".mov") && !StagedFile.isStagedName($0) }
+        print(String(format: "CHURN cycles=%d saved=%d failed=%d published=%d partials=%d slowest_stop_ms=%.0f footprint_mb=%.1f->%.1f",
+                     cycles, saved, failed, movies.count, unfinished.count, slowest, memoryBefore.footprint, memoryAfter.footprint))
+        for (text, count) in failures.sorted(by: { $0.key < $1.key }) { print("FAILURE x\(count) \(text)") }
     }
 
     /// Decodes every frame and reads the frame number back.
