@@ -106,7 +106,8 @@ final class SelectionOverlay: NSObject {
     }
 }
 
-private final class SelectorCanvas: NSView {
+/// Internal so tests can drive it with synthetic events. Only `SelectionOverlay` creates one in the app.
+final class SelectorCanvas: NSView {
     var onAccept: ((DisplayChoice) -> Void)?
     var onCancel: (() -> Void)?
     var onFocus: (() -> Void)?
@@ -218,7 +219,7 @@ private final class SelectorCanvas: NSView {
     override func mouseDown(with event: NSEvent) {
         onFocus?()
         let p = convert(event.locationInWindow, from: nil)
-        if cancelRect.contains(p) { onCancel?(); return }
+        if cancelRect.contains(p) { cancel(); return }
         if target == .display || acceptRect.contains(p) { accept(); return }
         if let selection, let handle = hitHandle(p, selection) {
             drag = .resize(handle, selection)
@@ -279,13 +280,19 @@ private final class SelectorCanvas: NSView {
         updateCursor(event)
     }
 
-    override func rightMouseDown(with event: NSEvent) { onCancel?() }
-    override func cancelOperation(_ sender: Any?) { onCancel?() }
+    override func rightMouseDown(with event: NSEvent) { cancel() }
+    override func cancelOperation(_ sender: Any?) { cancel() }
+
+    /// Forget the drag first: a mouse-up that arrives after Escape must not report a capture.
+    private func cancel() {
+        resetSelection()
+        onCancel?()
+    }
 
     override func keyDown(with event: NSEvent) {
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         switch event.keyCode {
-        case 53: onCancel?()
+        case 53: cancel()
         case 36, 76: accept()
         case 48: onNextScreen?()
         case 49:
