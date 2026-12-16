@@ -107,8 +107,10 @@ extension CaptureIssue {
         guard system.domain == SCStreamErrorDomain else { return error }
         switch system.code {
         case SCStreamError.Code.userDeclined.rawValue: return CaptureIssue.screenPermission
-        // SCStreamError.Code.insufficientStorage, macOS 27 and later.
-        case -3822: return CaptureIssue.insufficientDisk
+        case SCStreamError.Code.systemStoppedStream.rawValue: return CaptureIssue.systemStopped
+        // SCStreamError.Code.insufficientStorage, macOS 27 and later. replayd sends it when the
+        // startup disk is purging space, even if the save folder's volume has plenty.
+        case -3822: return CaptureIssue.lowSystemStorage
         default: return error
         }
     }

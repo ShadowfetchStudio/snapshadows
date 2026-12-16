@@ -303,6 +303,10 @@ enum CaptureIssue: LocalizedError, Equatable, Sendable {
     case recording(String)
     case save(String, URL)
     case unsupportedFormat
+    /// ScreenCaptureKit stopped the stream for storage. Seen with free space on the save volume
+    /// when macOS was purging the startup disk.
+    case lowSystemStorage
+    case systemStopped
 
     var errorDescription: String? {
         switch self {
@@ -315,13 +319,16 @@ enum CaptureIssue: LocalizedError, Equatable, Sendable {
         case .invalidSize: "Select a larger area. Recordings need at least 16 pixels on each side after scaling."
         case .notWritable: "The save folder is unavailable. Pick a writable folder in Settings."
         case .insufficientDisk: "There is too little disk space. Free up space or choose a different save folder."
-        case .pngEncoding: "The image could not be saved as a complete PNG. Check the save folder and free space."
+        case .pngEncoding: "The image could not be saved completely. Check the save folder and free space."
         case .unsupportedOutput: "H.264 recording in a QuickTime movie is unavailable on this Mac."
         case .invalidMovie: "The recording could not be verified. It may be incomplete."
         case .missingAudio: "No audio track was found in the recording. Check the audio inputs and try again."
         case .unexpectedAudio: "An unexpected audio track was found. Check the file before sharing."
         case .timeout: "The recorder did not finish in time. The file may be incomplete."
         case .unsupportedFormat: "This Mac can’t write that image format. Choose PNG in Settings → General."
+        case .lowSystemStorage:
+            "macOS stopped the recording because storage is running low. Free up space on the startup disk and on the disk with your save folder."
+        case .systemStopped: "macOS stopped the recording. Start a new recording to continue."
         case .recording(let detail): detail
         case .save(let detail, let location): "\(detail)\n\nCheck the unfinished file at \(location.path)."
         }

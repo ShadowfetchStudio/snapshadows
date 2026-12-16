@@ -191,8 +191,12 @@ final class RecordingCoordinatorTests: XCTestCase {
         let declined = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue,
                                userInfo: [NSLocalizedDescriptionKey: "The user declined TCCs for application, window, display capture"])
         XCTAssertEqual(CaptureIssue.explaining(declined) as? CaptureIssue, .screenPermission)
-        let full = NSError(domain: SCStreamErrorDomain, code: -3822)
-        XCTAssertEqual(CaptureIssue.explaining(full) as? CaptureIssue, .insufficientDisk)
+        // Observed in a 24-minute endurance run: replayd stopped the stream with -3822 while the
+        // startup disk was purging, with hundreds of GB free on the recording volume.
+        let full = NSError(domain: SCStreamErrorDomain, code: -3822, userInfo: [NSLocalizedDescriptionKey: "Unknown stream error"])
+        XCTAssertEqual(CaptureIssue.explaining(full) as? CaptureIssue, .lowSystemStorage)
+        let system = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.systemStoppedStream.rawValue)
+        XCTAssertEqual(CaptureIssue.explaining(system) as? CaptureIssue, .systemStopped)
         let other = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userStopped.rawValue)
         XCTAssertEqual((CaptureIssue.explaining(other) as NSError).code, other.code)
         XCTAssertEqual((CaptureIssue.explaining(CocoaError(.fileNoSuchFile)) as? CocoaError)?.code, .fileNoSuchFile)
