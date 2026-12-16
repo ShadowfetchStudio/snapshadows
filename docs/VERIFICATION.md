@@ -106,3 +106,14 @@ Long runs, on a Mac with a logged-in session (no screen-recording permission nee
 SECONDS_TO_RECORD=3600 PRESET=1080 FPS=60 nice -n 10 ./scripts/endurance-recording.sh /path/to/scratch
 PRESET=native WIDTH=3840 SECONDS_TO_RECORD=1800 nice -n 10 ./scripts/endurance-recording.sh /path/to/scratch
 ```
+
+## 0.3.0 build 7 · release check · 2026-12-16
+
+Built from the 0.3.0 version commit (848b723; the commits after it change documents only) on Apple silicon, macOS 27.2.1, Xcode 27.1, with DerivedData and the install folder in scratch. Load average 5–14 from other work.
+
+- `./scripts/test.sh`: 74 tests, 0 failures, 21.9 s.
+- `./scripts/build.sh`, the CI Release step with warnings as errors: succeeded. The only diagnostic is Xcode's App Intents metadata note. Universal, ad hoc, hardened runtime.
+- `INSTALL_DIR=<scratch folder> ./scripts/install.sh`: signed with Apple Development, team MJ53Q33F9P, hardened runtime, no secure timestamp. The only entitlement is `com.apple.security.device.audio-input`. `x86_64 arm64`, version 0.3.0 (7), `LSMinimumSystemVersion` 15.0. No absolute build paths in the binary, and it links only system libraries. `spctl -a -vv` rejects it (origin Apple Development), as expected without notarization.
+- `SnapShadows-0.3.0.zip` was made with `ditto -c -k --keepParent --norsrc --noextattr SnapShadows.app`, so it holds no AppleDouble `._` entries. `shasum -a 256 -c SHA256SUMS` passed. After extracting with `ditto -x -k` and again with `unzip`, the signature verified and the bundle was byte-identical to the signed build. A ZIP made without the two flags carried `._` entries for the provenance attribute, and the app failed `codesign --verify` after a plain `unzip`.
+- Clean launch: the extracted app was copied with the test bundle ID `studio.shadowfetch.snapshadows.release030`, re-signed ad hoc and started with `env -i HOME=<empty folder> CFFIXED_USER_HOME=<same folder> SNAPSHADOWS_LAUNCH_LOG=1`. The first run loop came at 365.6 ms (load 8.9). After 5 s it had used 0.12 s of CPU with a 23 MB footprint. It quit on SIGTERM. The home folder stayed empty, and the test preference domain was removed with `defaults delete`.
+- Not checked in this pass: Gatekeeper on a clean Mac, Intel hardware and the on-screen flows. See the [Crucible report](../.ai-learning/CRUCIBLE_2026-12-16.md) for the open checks.

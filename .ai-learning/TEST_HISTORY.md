@@ -74,3 +74,12 @@ Shared machine, load average 17–43 throughout. [Report](CRUCIBLE_2026-12-16.md
 | harness | 30 min 4K60 (3840 × 2160 window) | 1,804.9 s saved, 82,895 frames, 0 unreadable, full FFmpeg decode; 53–56 fps while the user was active |
 | harness variant | accessory app without activity assertion, 3 min 720p30 | no App Nap: 10.0 s timer spacing, 100 Hz rendering |
 | harness variant | display- and system-sleep assertions held, 25 min 720p30 | still slowed in minutes 12–15 while idle was 307–538 s; saved, 0 unreadable |
+
+## Release 0.3.0 (7) (branch release/0.3.0)
+
+| Commit | Suite | Result |
+| --- | --- | --- |
+| 848b723 | scripts/test.sh (heavy.lock, scratch DerivedData) | 74 passed, 0 failed, 21.9 s (load 10) |
+| 848b723 | scripts/build.sh (Release, warnings are errors) | succeeded, only the App Intents metadata note; x86_64 + arm64 compiled |
+| 848b723 | install.sh into scratch INSTALL_DIR, ZIP, re-extract with ditto and unzip | Apple Development (MJ53Q33F9P), hardened runtime, universal, 0.3.0 (7); ZIP SHA-256 02ce356d…; bundle identical after both extractions |
+| 848b723 | clean launch, test bundle ID, empty HOME and CFFIXED_USER_HOME (perf.lock) | first run loop 365.6 ms (load 8.9), 0.12 s CPU and 23 MB at 5 s; home stayed empty; test domain deleted |
