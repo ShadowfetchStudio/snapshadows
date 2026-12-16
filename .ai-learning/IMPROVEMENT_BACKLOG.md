@@ -14,6 +14,6 @@
 1. Owner: Developer ID Application certificate, `xcrun notarytool store-credentials`, notarize and staple (see CRUCIBLE_2026-12-16.md), then a hands-on pass of the overlay, window picker and floating preview.
 2. Offer "Keep as recording" for a playable `SnapShadows-<UUID>.partial.mov` left by a crash (replayd finalizes it); it would rename, never delete.
 3. Watch `recordedFileSize` against free space and media time: if the file stops growing while frames should be arriving, stop and finalize early. Needs a way to tell a static screen from a stalled writer.
-4. Find out why ScreenCaptureKit delivered 5–18 fps for 12.5 minutes in the first endurance run; run the endurance harness overnight with idle/lock sampling and correlate with `log show` replayd Health lines.
+4. Frame delivery after 5 minutes of user idle (KNOWN_ISSUES): check with a visible window and a whole display. Holding display- and system-sleep assertions (`beginActivity([.userInitiated, .idleDisplaySleepDisabled, .latencyCritical])`) did not prevent it in the harness, so that is not the fix. If real recordings are affected, file Apple feedback with the harness and say so in the README. Separately, decide whether a recording should keep the display awake on Macs with display sleep on (untested here: this Mac never sleeps).
 5. Recent Captures: bound the scan by time rather than a fixed 400 files, or remember the newest tagged file name between scans.
 6. Point the XCTest host's `AppModel` at an in-memory or suite store so tests never read the owner's preferences.

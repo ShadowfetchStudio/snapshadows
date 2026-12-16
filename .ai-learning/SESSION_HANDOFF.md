@@ -30,3 +30,11 @@ Worktree `scratch/fb-snapshadows` from main 0b7405e. Built the owner-approved fi
 Tests: 56 baseline → 60 (3 decision tests in GeometryTests, 1 preference test). No version bump; CHANGELOG has an Unreleased entry.
 
 Next: a hands-on pass of the overlay on a real screen (release captures, Shift keeps the outline, recordings still confirm, the setting off restores the old flow, multi-display and Retina), then the first CI run on GitHub after the owner pushes.
+
+## Crucible · 16 December 2026 · branch crucible/2026-12-16 (not pushed)
+
+Worktree `scratch/crucible/snapshadows` from main ccc4fcd. Full report: [CRUCIBLE_2026-12-16.md](CRUCIBLE_2026-12-16.md). Fixed with failing-before tests: the low-disk stop that never fired (cached free space, data loss), raw stop messages (revoked access, macOS storage stop -3822, system stop, ReplayKit -5822, a pulled-out save drive), the JPEG/HEIC wording, a drag kept after Escape in the region view, and test-host symbolication that stalled on a Removable Volumes prompt. 60 → 74 tests; TSan and ASan/UBSan clean, including live recordings under TSan.
+
+New tools: `scripts/endurance-recording.sh` and `scripts/RecordingEndurance.swift` (`record`, `analyze`, `scan`, `churn`) record the harness's own hidden window through the app's coordinator, recorder and store with no permission prompt, and decode every frame.
+
+Open: frame delivery drops after ~5 minutes without user input (harness window; check a visible one), macOS can end a recording for startup-disk storage (-3822), a pulled-out drive loses the recording in progress, a fill of the last 128 MiB within one check, the 400-file Recent limit, the test host reading the owner's preference domain. Next: the owner's Developer ID and notarization, then a hands-on pass (overlay, window picker, preview, audio, sleep, Retina).

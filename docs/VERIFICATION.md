@@ -91,3 +91,18 @@ The app does not offer pause, OCR, a history library, annotation or trimming.
 ## Local 0.2.3 candidate
 
 See the [engineering report](ENGINEERING-0.2.3.md) and [workflow evidence](../.ai-learning/REVIEW-0.2.3.md).
+
+## Crucible 2026-12-16
+
+[Full report](../.ai-learning/CRUCIBLE_2026-12-16.md). Automated coverage of the open checks above, without a person at the screen:
+
+- Repeat start and stop: 180 real recordings stopped at five points of startup, all published (`RecordingEndurance churn`). Closed window, removed display, revoked access and low disk: through the coordinator with a scripted recorder (`RecordingCoordinatorTests`). Quit: `kill -9` mid-recording left a playable partial that the panel lists as unfinished. Sleep: not tested.
+- Low-space volume: a 600 MB disk image. This found and verified the fix for a low-disk stop that never fired. Detached drive: the same image force-detached mid-recording; the recording stopped within 2 s and the partial stayed on the image (unplayable, listed as unfinished); the messages are now plain. Read-only folder and failed move: not retested this cycle.
+- Long recording: 24 minutes at 1080p60 (stopped by macOS for startup-disk storage, saved), 60 minutes at 1080p60 (saved, 185,202 frames, full decode, memory flat) and 30 minutes at 4K; see the report for frame delivery. Two hours: not run.
+
+Long runs, on a Mac with a logged-in session (no screen-recording permission needed, nothing is shown):
+
+```sh
+SECONDS_TO_RECORD=3600 PRESET=1080 FPS=60 nice -n 10 ./scripts/endurance-recording.sh /path/to/scratch
+PRESET=native WIDTH=3840 SECONDS_TO_RECORD=1800 nice -n 10 ./scripts/endurance-recording.sh /path/to/scratch
+```

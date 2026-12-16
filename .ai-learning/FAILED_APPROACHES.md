@@ -16,3 +16,4 @@ Geometry tests passed while actual pointer tracking failed. A second bug saved a
 - Recording an offscreen window of the harness through ScreenCaptureKit: fails with -3811. Put it just below the desktop picture level instead.
 - Setting a temporary resource value on a URL to prove a stale-cache read: Foundation still fetched the live free-space value, so the test proved nothing. Write real data and require the reported free space to drop.
 - Swift `print` into a pipe is block-buffered: a 30-minute harness log stayed empty until 4 KB accumulated. `setvbuf(stdout, nil, _IOLBF, 0)` at startup.
+- **Keeping frame delivery up during user idle with power assertions** (2026-12-16): `ProcessInfo.beginActivity([.userInitiated, .idleDisplaySleepDisabled, .latencyCritical])`, confirmed in `pmset -g assertions`, did not stop the slowdown after 5 minutes of idle in a 25-minute run.

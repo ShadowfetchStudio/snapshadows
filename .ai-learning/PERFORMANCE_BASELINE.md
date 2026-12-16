@@ -61,3 +61,23 @@ Optimized Swift harness, 1,500 unrelated PNG filenames and five legacy captures 
 Recent used Debug polling every 2 ms to compare the previous 45 ms debounce with immediate refresh in the same harness. The 93.5% reduction measures model publication only. Keep coalescing activation events. Directory batches used 15 optimized scans each with 1,500 unrelated files and two legacy captures. The scan ranges overlap. Treat PNG and scan differences as inconclusive.
 
 Release copies had isolated identities, ad hoc signatures, welcome skipped and a synthetic folder. Timing ends at the first run loop. No cold cache control. First launch took 130.2 ms longer once. Repeat with randomized fresh installations before attributing a regression. Warm medians differed by 3.2 ms. The initial 13 s RSS gap did not repeat. Process CPU time rose by at most 0.01 s between 3 and 13 s in these samples. This short check cannot establish leak freedom or energy cost. Profile longer Retina sessions, GPU and energy separately.
+
+## Crucible · 16 December 2026
+
+ccc4fcd → f636e8b (no launch-path change). Shared machine; load average beside each row. Details in [CRUCIBLE_2026-12-16.md](CRUCIBLE_2026-12-16.md).
+
+| Measurement | Before | After | Conditions |
+| --- | ---: | ---: | --- |
+| Launch → first run loop, five interleaved launches, median | 284.2 ms (263–1,418) | 267.3 ms (264–581) | perf.lock, load 19.5–21.3, isolated bundle ID, ad hoc Release copies |
+| Idle CPU 5–15 s after launch | 0.00–0.01 s | 0.00 s | same |
+| phys_footprint at 15 s | 16 MB | 16 MB | same |
+| Recording footprint, 1080p60 hidden-window harness | — | 44.9 MB at 10 s and at 24 min | load 20–25 |
+| Recording CPU (harness incl. source rendering) | — | 2.7 % of one core | same |
+| Stop → published, 150 churn cycles at 720p60 | — | p50 43 ms, p95 97 ms, max 196 ms | load 22–24 |
+| History scan, 10,000 captures + 200 partials | — | median 96 ms | perf.lock, load ≈ 24, external NVMe |
+| History scan, 50,000 captures | — | median 659 ms | same |
+| 60 min 1080p60 recording | — | footprint 44.9–45.5 MB (+0.36 MB/h), CPU 3.5 % of one core, 3,001–3,373 frames/min while the user was active | nice 10, load 4–31 |
+| 30 min 4K60 (3840 × 2160 window) recording | — | footprint 104.5–149.1 MB, CPU 2.5 % of one core, 3,203–3,389 frames/min while the user was active, 2.9 MB/s | heavy.lock, load 4–9 |
+| Clean launch of the final candidate (ZIP, fresh HOME) | — | first run loop 329 ms, 16 MB | load 8.2 |
+
+The launch difference is noise (one 1.4 s outlier in the baseline). Frame delivery on this 100 Hz display is ~55 fps at the 60 fps setting. Every long run slowed to 6–30 fps whenever nobody had touched the Mac for about 5 minutes (KNOWN_ISSUES); the per-minute figures above exclude those minutes.

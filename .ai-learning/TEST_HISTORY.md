@@ -39,3 +39,38 @@ Not executed in cycle 2: any click-through of the running app UI (floating previ
 | 2026-12-15 | a08b7b5 + docs | scripts/test.sh (second run) | 60 passed, 0 failed, 0 compiler warnings |
 
 Not executed: the region overlay by hand (no GUI interaction with the owner's screen), check-capture.sh, the CI workflow on GitHub.
+
+## Crucible 2026-12-16 (branch crucible/2026-12-16)
+
+Shared machine, load average 17–43 throughout. [Report](CRUCIBLE_2026-12-16.md).
+
+| Commit | Suite | Result |
+| --- | --- | --- |
+| ccc4fcd baseline | scripts/test.sh | 60 passed, 0 failed, 10.68 s (load 37–43) |
+| ccc4fcd baseline | scripts/build.sh | succeeded, 0 Swift warnings |
+| f636e8b | scripts/test.sh | 72 passed, 0 failed, 20.15 s (load 31) |
+| f636e8b | InterfaceTests with TEST_RUNNER_SNAP_RENDER_DIR | 4 passed, 43 renders |
+| f636e8b | scripts/build.sh (scratch DerivedData) | succeeded, only the App Intents metadata note |
+| 7629952 | deliberately failing test | reported in 15 s, no Removable Volumes prompt (hung to 60 s before) |
+| de7377d | MediaStoreTests | 8 passed; the new fresh-free-space test failed before the fix (drop 0 after writing 128 MiB) |
+| f636e8b | Coordinator + RecordingCoordinator tests | 7 passed |
+| 3528e70 | SelectionOverlayTests | 7 passed; the Escape-during-drag test failed before |
+| harness | 20 s 1080p60 smoke | 1,127 frames, 55.75 fps, 0 unreadable |
+| harness | "30 min" 1080p60 | stopped by macOS (-3822) at 24 min 16 s; 48,314 frames, 0 unreadable, FFmpeg decode ok |
+| harness | churn 30 + 150 cycles | 180/180 published, 0 partials, stop→published p95 97 ms |
+| harness | kill -9 at 25 s | partial playable (1,271 frames), listed unfinished, SHA-256 unchanged |
+| harness | disk full, before de7377d | stop never fired; 100.7 MB partial without moov |
+| harness | disk full, after de7377d | stopped within 1 s, 15.4 s movie saved; abrupt fill also saved |
+| f636e8b | install.sh into scratch INSTALL_DIR | Apple Development signature, hardened runtime, universal; ZIP SHA-256 verified |
+| f636e8b | scripts/test.sh -enableThreadSanitizer YES | 72 passed, 0 runtime issues |
+| f636e8b | scripts/test.sh -enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES | 72 passed, 0 runtime issues |
+| f636e8b | harness built with -sanitize=thread: churn 25 + 60 s 720p60 | 25/25 published, 55.8 fps, 0 TSan reports |
+| f636e8b | huge images 6016 × 3384, 7680 × 4320, 16384 × 8640 (PNG/JPEG/HEIC, copy, thumbnail) | 9/9 saved, no partials, peak footprint 2.6 GB |
+| harness | 60 min 1080p60 | 3,605 s saved, 185,202 frames, 0 unreadable, full FFmpeg decode, footprint 44.9–45.5 MB; 3 slow minutes after 5 min of user idle |
+| harness | save drive force-detached mid-recording (DT1) | stopped within 2 s; partial kept on the drive, unplayable; raw messages (fixed in 74e8973) |
+| 74e8973 | MediaStoreTests + RecordingCoordinatorTests | 14 passed; the 3 new assertions failed before the fix |
+| 74e8973 | scripts/test.sh | 74 passed, 0 failed, 0 compiler warnings (load 6–9) |
+| 74e8973 | install.sh into scratch INSTALL_DIR, ZIP, re-extract, clean launch with fresh HOME | Apple Development signature valid, hardened runtime, universal; SHA-256 73cf463b…; launch 329 ms, 16 MB |
+| harness | 30 min 4K60 (3840 × 2160 window) | 1,804.9 s saved, 82,895 frames, 0 unreadable, full FFmpeg decode; 53–56 fps while the user was active |
+| harness variant | accessory app without activity assertion, 3 min 720p30 | no App Nap: 10.0 s timer spacing, 100 Hz rendering |
+| harness variant | display- and system-sleep assertions held, 25 min 720p30 | still slowed in minutes 12–15 while idle was 307–538 s; saved, 0 unreadable |

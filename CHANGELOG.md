@@ -7,6 +7,7 @@
 - Stop and save a recording before the disk fills. The low-space check read a cached value, so a recording onto a filling disk kept going until the disk was full and the movie was left unplayable.
 - Explain recordings that macOS stops: low storage (which can happen when the startup disk is nearly full, even if the save folder has room), revoked screen access, or the system ending the stream. Previously these showed system text such as "Unknown stream error".
 - A JPEG or HEIC screenshot that can't be saved no longer reports an incomplete PNG.
+- If the save folder's drive is disconnected during a recording, say that the folder is unavailable and that the recording could not be written, instead of "The file couldn't be opened" and "Failed due to failure to process first sample buffer".
 - Tests: recording interruptions through the coordinator, the region chooser driven by synthetic events (cancelling now also clears an unfinished drag inside the view), and fresh free-space reads. XCTest no longer symbolicates failures inside the test host, which could stall on a Removable Volumes prompt.
 - `scripts/endurance-recording.sh` records the harness's own hidden window for any length and decodes every frame to count drops; `RecordingEndurance churn` starts and stops recordings at every stage of startup.
 
