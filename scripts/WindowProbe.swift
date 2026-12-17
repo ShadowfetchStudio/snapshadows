@@ -1,14 +1,17 @@
 // Integration test executable. It only ever targets its own generated window.
 // The normal app build does not include this file.
 import AppKit
+import QuartzCore
 import AVFoundation
 @preconcurrency import ScreenCaptureKit
 
 private final class Pattern: NSView {
+    private(set) var draws = 0
     var tick = 0 { didSet { needsDisplay = true } }
     override var isOpaque: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        draws += 1
         let navy = NSColor(srgbRed: 0.035, green: 0.07, blue: 0.16, alpha: 1)
         let indigo = NSColor(srgbRed: 0.17, green: 0.21, blue: 0.48, alpha: 1)
         NSGradient(starting: navy, ending: indigo)?.draw(in: bounds, angle: 30)
@@ -76,6 +79,7 @@ struct WindowProbe {
         window.isReleasedWhenClosed = false
         window.hasShadow = false
         window.ignoresMouseEvents = true
+        pattern.wantsLayer = true
         window.contentView = pattern
         window.title = "SnapShadows test pattern"
         window.orderBack(nil)
@@ -99,11 +103,31 @@ struct WindowProbe {
 
         try await checkRegion(window: window, source: source, available: shareable, folder: folder, store: store)
 
+        // The generated window sits behind the user's windows. Keep its animation
+        // running even when App Nap would otherwise throttle this background probe.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                             reason: "Generate the capture test pattern")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        // Animate a second marker on the render server so capture sees motion
+        // even when AppKit coalesces updates to the background window.
+        let marker = CALayer()
+        marker.backgroundColor = NSColor.systemPink.cgColor
+        marker.frame = CGRect(x: 80, y: 110, width: 100, height: 100)
+        pattern.layer?.addSublayer(marker)
+        let sweep = CABasicAnimation(keyPath: "position.x")
+        sweep.fromValue = 130
+        sweep.toValue = rect.width - 130
+        sweep.duration = 1
+        sweep.autoreverses = true
+        sweep.repeatCount = .infinity
+        marker.add(sweep, forKey: "probeMotion")
         let animation = Task { @MainActor in
             while !Task.isCancelled {
                 pattern.tick += 1
                 pattern.displayIfNeeded()
-                // Faster than the highest capture rate, so every frame slot has new content.
+                pattern.layer?.displayIfNeeded()
+                CATransaction.flush()
+                // Target a faster cadence than the highest requested capture rate.
                 do { try await Task.sleep(for: .milliseconds(12)) } catch { return }
             }
         }
@@ -114,12 +138,43 @@ struct WindowProbe {
         if let long = ProcessInfo.processInfo.environment["PROBE_LONG_SECONDS"].flatMap(Int.init), long > 0 {
             runs.append((.fullHD, .thirty, long))
         }
+        var sparse: [String] = []
         for (preset, rate, seconds) in runs {
+            let tick = pattern.draws
             let saved = try await exercise(coordinator, mode: .recording, preset: preset, rate: rate,
                                            seconds: seconds, folder: folder)
             guard let info = saved.movie else { throw CaptureIssue.invalidMovie }
             print("MOV \(preset.label)@\(rate.rawValue) \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
-            guard info.duration >= 1, info.audioTracks == 0 else { throw CaptureIssue.invalidMovie }
+            let ticks = pattern.draws - tick
+            let asset = AVURLAsset(url: saved.url)
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                throw CaptureIssue.invalidMovie
+            }
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ])
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { throw CaptureIssue.invalidMovie }
+            reader.add(output)
+            guard reader.startReading() else { throw CaptureIssue.invalidMovie }
+            var frames = 0
+            while autoreleasepool(invoking: { output.copyNextSampleBuffer() != nil }) { frames += 1 }
+            print("Pattern updates \(ticks), decoded frames \(frames)")
+            // A full-duration container can conceal a nearly empty video track.
+            // This motion check applies to this changing fixture only. Static user
+            // recordings legitimately have variable frame rates.
+            guard reader.status == .completed, info.duration >= Double(seconds) - 0.5,
+                  info.audioTracks == 0, frames > 0 else { throw CaptureIssue.invalidMovie }
+            // Report the whole matrix, even when an earlier preset was sparse.
+            // Half the requested cadence is a smoke floor, not rate certification.
+            let minimum = seconds * rate.rawValue / 2
+            if min(ticks, frames) < minimum {
+                sparse.append("\(preset.label)@\(rate.rawValue) drew \(ticks), decoded \(frames), minimum \(minimum)")
+            }
+        }
+        guard sparse.isEmpty else {
+            throw CaptureIssue.recording("Sparse motion in the generated window. " + sparse.joined(separator: ", "))
         }
     }
 

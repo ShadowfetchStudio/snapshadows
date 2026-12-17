@@ -3,7 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 9** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
+**Source candidate · 0.3.1 build 10** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Existing downloads are unchanged.
+
+**Recording check** · The generated motion test found sparse video under load. Check playback before relying on a recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 

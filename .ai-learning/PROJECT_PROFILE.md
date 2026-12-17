@@ -1,10 +1,12 @@
 # Project profile: SnapShadows
 
-**SnapShadows 0.3.1 build 9 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+Removed the popover transition animation so rapid presses reliably reopen the controls. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
+
+**SnapShadows 0.3.1 build 10 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.
 
 - **What it is:** menu-bar screenshot and screen-recording utility for macOS (region, window, display). PNG via `SCScreenshotManager`; H.264 MOV via `SCRecordingOutput`.
 - **Platform:** macOS 15.0+, Swift 6 with complete strict concurrency, Xcode project generated from `project.yml` (XcodeGen). No third-party packages.
-- **Status** · 0.3.1 build 9. Local verification used an ad hoc signature. No notarization. MIT license.
+- **Status** · 0.3.1 build 10. Local verification used an ad hoc signature. No notarization. MIT license.
 - **Entry points:** `SnapShadows/App/AppDelegate.swift` (lifecycle, alerts, quit handling), `Core/Capture/CaptureCoordinator.swift` (one capture at a time), `Core/Recording/RecordingSession.swift` (`DirectRecorder`).
 - **Build/test:** `./scripts/test.sh` (XCTest, 81 tests), `./scripts/build.sh` (Release to `dist/`), `./scripts/install.sh` (signed install to `INSTALL_DIR`, default /Applications), `./scripts/check-capture.sh` (live capture against the probe's own window), `./scripts/verify-movies.sh` (FFmpeg timestamp/decode check).
 - **Product focus:** screenshot accuracy, 1080p recording reliability, frame delivery, A/V sync, safe recording finalization.

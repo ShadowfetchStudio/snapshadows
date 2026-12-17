@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-### SnapShadows for Mac · 0.3.1 build 9
+The window probe now decodes every recording and flags sparse motion even when file duration looks correct. The intermittent frame delivery issue remains open.
 
-Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md).
+Removed the popover transition animation so rapid presses reliably reopen the controls. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
+
+### SnapShadows for Mac · 0.3.1 build 10
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
 ## 0.3.1 — 2026-12-16
 

@@ -19,7 +19,9 @@ final class StatusController: NSObject {
         item.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         popover.contentViewController = hosting
         popover.behavior = .transient
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // An animated close can still report isShown on the next menu bar press.
+        // Keep the status button responsive to rapid open / close / reopen.
+        popover.animates = false
         update()
     }
 
@@ -27,7 +29,6 @@ final class StatusController: NSObject {
         guard let button = item.button else { return }
         model.refresh()
         NSApp.activate()
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.contentSize = hosting.view.fittingSize
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
