@@ -3,9 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 11** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R7.md). Existing downloads are unchanged.
+**Source candidate · 0.3.1 build 12** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R8.md). Existing downloads are unchanged.
 
-**Recording check** · macOS stopped a 30-minute test early at 17 minutes 31 seconds. Check startup disk space even when saving externally. Build 11 shows an advisory below 12 GiB. The generated motion test found gaps of up to 4.185 seconds under load. Check playback before relying on a recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R7.md).
+**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
@@ -23,7 +23,7 @@ SnapShadows lives in the menu bar. Select a region, a window, or a display, then
   </picture>
 </p>
 
-**Developer preview 0.3.1 · macOS 15 or later.** Recording is experimental. Silent tests on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) and the [Crucible Round 2 review](.ai-learning/CRUCIBLE_2026-12-16_R2.md) for coverage and open checks.
+**Developer preview 0.3.1 · macOS 15 or later.** Recording is experimental. Earlier tests with the system writer on Apple silicon recorded 60 minutes at 1080p and 30 minutes at 4K with the 60 fps setting (about 55 fps on a 100 Hz display) and decoded every frame. In those tests the frame rate dropped while nobody had used the Mac for more than 5 minutes. Check your sound inputs and play back a sample before relying on a recording. See the [test report](docs/VERIFICATION.md) and the [Crucible Round 2 review](.ai-learning/CRUCIBLE_2026-12-16_R2.md) for coverage and open checks.
 
 [Download 0.3.1](https://github.com/ShadowfetchStudio/snapshadows/releases/tag/v0.3.1) · [Changelog](CHANGELOG.md) · [Crucible Round 2 review](.ai-learning/CRUCIBLE_2026-12-16_R2.md) · [Before and after](docs/DESIGN_REVIEW.md)
 
@@ -140,4 +140,4 @@ Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 7 findings](.ai-learning/CRUCIBLE_2026-12-17_R7.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 8 findings](.ai-learning/CRUCIBLE_2026-12-17_R8.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

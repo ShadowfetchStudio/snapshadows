@@ -1,7 +1,7 @@
 // Recording endurance and frame-consistency harness. Not part of the app build.
 //
 // It records only a window that this process owns, through the app's own CaptureCoordinator,
-// DirectRecorder (ScreenCaptureKit's SCRecordingOutput, H.264 MOV) and MediaStore. The window
+// DirectRecorder (ScreenCaptureKit and AVAssetWriter, silent H.264 MOV) and MediaStore. The window
 // sits below the desktop picture, so nothing appears on screen, and ScreenCaptureKit captures
 // it through SCShareableContent.currentProcess, which needs no screen-recording permission.
 // No desktop, other windows, system audio, microphone or clipboard are touched.
@@ -281,6 +281,9 @@ struct RecordingEndurance {
                      saved.url.path, saved.pixels.description, movie.duration, movie.nominalFPS, saved.byteCount,
                      startup, finalize, memory.resident, memory.footprint, ProcessSample.cpuSeconds(),
                      phases.map(\.label).joined(separator: ">")))
+        guard stopAt != nil, movie.duration >= Double(seconds) - 0.5 else {
+            throw CaptureIssue.recording("Recording ended before the requested duration. Inspect the saved movie.")
+        }
     }
 
     /// A window of this process below the desktop picture, showing the numbered pattern.

@@ -1,7 +1,85 @@
 import XCTest
+@preconcurrency import AVFoundation
+import ScreenCaptureKit
 @testable import SnapShadows
 
 final class RecordingTests: XCTestCase {
+    @MainActor
+    func testSilentWriterWithoutAFrameNeverReportsSuccess() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sink = try SilentMovieSink(url: folder.appendingPathComponent("empty.mov"),
+            size: .init(width: 320, height: 240), fps: 30,
+            started: { XCTFail("No frames arrived") }, failed: { _ in XCTFail("Unexpected stream callback") })
+        let result = await withCheckedContinuation { continuation in
+            sink.finish { continuation.resume(returning: $0) }
+        }
+        XCTAssertThrowsError(try result.get())
+        XCTAssertEqual(sink.status.bytes, 0)
+        sink.closePreservingMedia()
+        sink.queue.sync {}
+    }
+
+    @MainActor
+    func testTimeoutCleanupPreservesDecodableStagingFile() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("timeout.partial.mov")
+        let size = PixelSize(width: 320, height: 240)
+        let sink = try SilentMovieSink(url: url, size: size, fps: 30, started: {},
+                                       failed: { error in XCTFail(error.localizedDescription) })
+        try sink.queue.sync {
+            var buffer: CVPixelBuffer?
+            let created = CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_32BGRA, nil, &buffer)
+            XCTAssertEqual(created, kCVReturnSuccess)
+            let image = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(image, [])
+            memset(CVPixelBufferGetBaseAddress(image), 0, CVPixelBufferGetDataSize(image))
+            CVPixelBufferUnlockBaseAddress(image, [])
+            var description: CMVideoFormatDescription?
+            let described = CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: image,
+                                                                        formatDescriptionOut: &description)
+            XCTAssertEqual(described, noErr)
+            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30),
+                                            presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+            var sample: CMSampleBuffer?
+            let ready = CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: image,
+                formatDescription: try XCTUnwrap(description), sampleTiming: &timing, sampleBufferOut: &sample)
+            XCTAssertEqual(ready, noErr)
+            let frame = try XCTUnwrap(sample)
+            sink.appendFrame(frame)
+            sink.appendFrame(frame) // A duplicate timestamp must not poison the writer.
+        }
+        sink.closePreservingMedia()
+        sink.closePreservingMedia()
+        sink.queue.sync {}
+        for _ in 0..<100 {
+            if (try? await MovieInspector.inspect(url, expected: size, expectsAudio: false)) != nil { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed-out frames must remain decodable for recovery")
+    }
+
+    func testOnlyOneReconnectForAnActiveConnectionInterruption() {
+        func error(_ code: SCStreamError.Code) -> NSError {
+            NSError(domain: SCStreamErrorDomain, code: code.rawValue)
+        }
+        let dropped = error(.failedApplicationConnectionInterrupted)
+        var gate = RecordingGate()
+        XCTAssertFalse(gate.claimReconnect(dropped))
+        _ = gate.streamReady()
+        _ = gate.outputReady()
+        XCTAssertFalse(gate.claimReconnect(error(.userStopped)))
+        XCTAssertFalse(gate.claimReconnect(error(.userDeclined)))
+        XCTAssertFalse(gate.claimReconnect(error(.systemStoppedStream)))
+        XCTAssertFalse(gate.claimReconnect(NSError(domain: "Unrelated", code: dropped.code)))
+        var stopping = gate
+        XCTAssertTrue(stopping.requestStop())
+        XCTAssertFalse(stopping.claimReconnect(dropped))
+        XCTAssertTrue(gate.claimReconnect(dropped))
+        XCTAssertFalse(gate.claimReconnect(dropped))
+    }
+
     func testStopDuringStartupOnlySendsOneStop() {
         var gate = RecordingGate()
         XCTAssertFalse(gate.requestStop())

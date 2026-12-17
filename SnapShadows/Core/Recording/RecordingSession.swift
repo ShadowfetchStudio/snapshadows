@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 @preconcurrency import ScreenCaptureKit
 
 @MainActor
@@ -18,6 +18,16 @@ struct RecordingGate {
     private(set) var stopRequested = false
     private(set) var stopIssued = false
     private(set) var completed = false
+    private(set) var reconnected = false
+
+    mutating func claimReconnect(_ error: Error) -> Bool {
+        let failure = error as NSError
+        guard streamStarted, outputStarted, !completed, !stopRequested, !reconnected,
+              failure.domain == SCStreamErrorDomain,
+              failure.code == SCStreamError.Code.failedApplicationConnectionInterrupted.rawValue else { return false }
+        reconnected = true
+        return true
+    }
 
     mutating func streamReady() -> Bool {
         guard !completed else { return false }
@@ -50,12 +60,15 @@ struct RecordingGate {
     }
 }
 
-/// Created once per recording. ScreenCaptureKit owns the bounded media pipeline.
+/// One session per recording. Audio uses the system writer and silent video uses SilentMovieSink.
 /// Delegate calls reach a single main-actor session and never block a capture queue.
 @MainActor
 final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCRecordingOutputDelegate {
     private var stream: SCStream?
     private var output: SCRecordingOutput?
+    private var silent: SilentMovieSink?
+    private var replacement: (() -> SCStream)?
+    private var reconnecting = false
     private var gate = RecordingGate()
     private var continuation: CheckedContinuation<Void, Error>?
     private var timeout: Task<Void, Never>?
@@ -64,6 +77,7 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     private var stopError: Error?
 
     var status: RecordingStatus {
+        if let silent { return silent.status }
         guard let output else { return .init() }
         let elapsed = output.recordedDuration.seconds
         return RecordingStatus(elapsed: elapsed.isFinite ? max(0, elapsed) : 0,
@@ -74,19 +88,31 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
                 started: @escaping @MainActor () -> Void,
                 finalizing: @escaping @MainActor (String?) -> Void) async throws -> MovieInfo {
         guard stream == nil, !gate.completed else { throw CaptureIssue.invalidMovie }
-        let recordingConfig = SCRecordingOutputConfiguration()
-        guard recordingConfig.availableOutputFileTypes.contains(.mov) else { throw CaptureIssue.unsupportedOutput }
-        recordingConfig.outputURL = file.url
-        recordingConfig.outputFileType = .mov
-        guard recordingConfig.availableVideoCodecTypes.contains(.h264) else { throw CaptureIssue.unsupportedOutput }
-        recordingConfig.videoCodecType = .h264
         let config = try target.configuration(video: options)
         let expected = PixelSize(width: config.width, height: config.height)
         let stream = SCStream(filter: target.filter, configuration: config, delegate: self)
-        let output = SCRecordingOutput(configuration: recordingConfig, delegate: self)
-        try stream.addRecordingOutput(output)
+        if options.expectsAudio {
+            let recordingConfig = SCRecordingOutputConfiguration()
+            guard recordingConfig.availableOutputFileTypes.contains(.mov) else { throw CaptureIssue.unsupportedOutput }
+            recordingConfig.outputURL = file.url
+            recordingConfig.outputFileType = .mov
+            guard recordingConfig.availableVideoCodecTypes.contains(.h264) else { throw CaptureIssue.unsupportedOutput }
+            recordingConfig.videoCodecType = .h264
+            let output = SCRecordingOutput(configuration: recordingConfig, delegate: self)
+            try stream.addRecordingOutput(output)
+            self.output = output
+        } else {
+            let sink = try SilentMovieSink(url: file.url, size: expected, fps: options.frameRate.rawValue,
+                started: { [weak self] in self?.beganWriting() },
+                failed: { [weak self] error in self?.interrupted(error) })
+            try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: sink.queue)
+            silent = sink
+            // Keep the original picker selection and geometry. Never broaden capture.
+            replacement = { [weak self] in
+                SCStream(filter: target.filter, configuration: config, delegate: self)
+            }
+        }
         self.stream = stream
-        self.output = output
         onStarted = started
         onFinalizing = finalizing
         defer {
@@ -95,6 +121,9 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             onFinalizing = nil
             self.stream = nil
             self.output = nil
+            silent?.closePreservingMedia()
+            silent = nil
+            replacement = nil
         }
 
         do {
@@ -122,15 +151,16 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
         guard !gate.completed, !gate.stopRequested else { return }
         let shouldStopNow = gate.requestStop()
         onFinalizing?(nil)
+        if reconnecting { return }
         armTimeout(seconds: Self.finalizeTimeout(bytes: status.bytes))
-        if shouldStopNow { stopStream() }
+        if shouldStopNow && (silent == nil || gate.outputStarted) { stopStream() }
     }
 
     private func streamBegan(_ error: Error?) {
         guard !gate.completed else { return }
         if let error {
             complete(.failure(error))
-        } else if gate.streamReady() {
+        } else if gate.streamReady() && (silent == nil || gate.outputStarted) {
             stopStream()
         }
     }
@@ -138,7 +168,15 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     private func stopStream() {
         stream?.stopCapture { [weak self] error in
             Task { @MainActor in
-                guard let self, let error, !self.gate.completed else { return }
+                guard let self, !self.gate.completed else { return }
+                if let silent = self.silent {
+                    if let error, self.stopError == nil {
+                        self.onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
+                    }
+                    silent.finish { [weak self] result in self?.complete(result) }
+                    return
+                }
+                guard let error else { return }
                 // A stop error can race the output's final callback. Give it time to flush.
                 self.stopError = error
                 self.onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
@@ -147,13 +185,22 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     }
 
     private func beganWriting() {
-        guard gate.outputReady() else { return }
+        guard !gate.completed, !gate.outputStarted else { return }
+        guard gate.outputReady() else {
+            if silent != nil && gate.stopIssued { stopStream() }
+            return
+        }
         timeout?.cancel()
         onStarted?()
     }
 
     private func interrupted(_ error: Error) {
         guard !gate.completed else { return }
+        if silent != nil && !gate.outputStarted {
+            stream?.stopCapture(completionHandler: nil)
+            complete(.failure(error))
+            return
+        }
         stopError = error
         onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
         if !gate.stopRequested { stop() }
@@ -177,7 +224,11 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             // The encoder can fail or be stopped by macOS independently of the stream.
             stream?.stopCapture(completionHandler: nil)
         }
-        onFinalizing?(nil)
+        if gate.reconnected {
+            onFinalizing?("The capture connection was interrupted. Check the recording for a gap.")
+        } else {
+            onFinalizing?(nil)
+        }
         let waiter = continuation
         continuation = nil
         waiter?.resume(with: result)
@@ -195,7 +246,204 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
         Task { @MainActor [weak self] in self?.complete(.failure(error)) }
     }
 
+    private func streamEnded(_ id: ObjectIdentifier, error: Error) {
+        guard !gate.completed, let active = stream, ObjectIdentifier(active) == id else { return }
+        guard let silent, let replacement, gate.claimReconnect(error) else {
+            if reconnecting { finishDisconnected(error) } else { interrupted(error) }
+            return
+        }
+        self.replacement = nil
+        reconnecting = true
+        let next = replacement()
+        stream = next
+        do {
+            try next.addStreamOutput(silent, type: .screen, sampleHandlerQueue: silent.queue)
+        } catch {
+            finishDisconnected(error)
+            return
+        }
+        // A failed restart must still flush the previous frames.
+        timeout?.cancel()
+        timeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(8), clock: .suspending) } catch { return }
+            self?.finishDisconnected(CaptureIssue.timeout)
+        }
+        next.startCapture { [weak self] failure in
+            Task { @MainActor in
+                guard let self, self.reconnecting, !self.gate.completed else { return }
+                if let failure { self.finishDisconnected(failure); return }
+                self.reconnecting = false
+                self.timeout?.cancel()
+                if self.gate.stopRequested {
+                    self.armTimeout(seconds: Self.finalizeTimeout(bytes: self.status.bytes))
+                    self.stopStream()
+                }
+            }
+        }
+    }
+
+    private func finishDisconnected(_ error: Error) {
+        guard reconnecting, !gate.completed, let silent else { return }
+        reconnecting = false
+        _ = gate.requestStop()
+        onFinalizing?(CaptureIssue.explaining(error).localizedDescription)
+        stream?.stopCapture(completionHandler: nil)
+        armTimeout(seconds: Self.finalizeTimeout(bytes: status.bytes))
+        silent.finish { [weak self] result in self?.complete(result) }
+    }
+
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
-        Task { @MainActor [weak self] in self?.interrupted(error) }
+        let id = ObjectIdentifier(stream)
+        Task { @MainActor [weak self] in self?.streamEnded(id, error: error) }
+    }
+}
+
+/// Silent capture writes directly to the staged MOV. The sample queue owns the writer,
+/// its input and timestamps. Only a small progress snapshot crosses to the main actor.
+final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
+    let queue = DispatchQueue(label: "SnapShadows.silent-movie", qos: .userInitiated)
+    private let writer: AVAssetWriter
+    private let input: AVAssetWriterInput
+    private let url: URL
+    private let frame: CMTime
+    private let started: @MainActor @Sendable () -> Void
+    private let failed: @MainActor @Sendable (Error) -> Void
+    private var first: CMTime?
+    private var last: CMTime?
+    private var latestImage: CMSampleBuffer?
+    private var closing = false
+    private var finishing = false
+    private let lock = NSLock()
+    private var progress = RecordingStatus()
+    private var clockStart: TimeInterval?
+    var status: RecordingStatus {
+        lock.withLock {
+            guard let clockStart else { return progress }
+            return RecordingStatus(elapsed: max(progress.elapsed, ProcessInfo.processInfo.systemUptime - clockStart),
+                                   bytes: progress.bytes)
+        }
+    }
+
+    init(url: URL, size: PixelSize, fps: Int, started: @escaping @MainActor @Sendable () -> Void,
+         failed: @escaping @MainActor @Sendable (Error) -> Void) throws {
+        self.url = url
+        self.started = started
+        self.failed = failed
+        frame = CMTime(value: 1, timescale: CMTimeScale(fps))
+        writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer.movieFragmentInterval = CMTime(seconds: 5, preferredTimescale: 600)
+        input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAllowFrameReorderingKey: false,
+                AVVideoExpectedSourceFrameRateKey: fps,
+                AVVideoMaxKeyFrameIntervalKey: fps * 2
+            ]
+        ])
+        input.expectsMediaDataInRealTime = true
+        super.init()
+        guard writer.canAdd(input) else { throw CaptureIssue.unsupportedOutput }
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CaptureIssue.movieNotWritten }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard !closing, type == .screen, sample.isValid, sample.imageBuffer != nil,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
+                as? [[SCStreamFrameInfo: Any]],
+              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
+        appendFrame(sample)
+    }
+
+    // Called only on the stream output queue.
+    func appendFrame(_ sample: CMSampleBuffer) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard !closing else { return }
+        let pts = sample.presentationTimeStamp
+        guard pts.isNumeric, last.map({ pts > $0 }) ?? true else { return }
+        guard writer.status == .writing else { fail(); return }
+        guard input.isReadyForMoreMediaData else { return }
+        if first == nil { writer.startSession(atSourceTime: pts) }
+        guard input.append(sample) else { fail(); return }
+        last = pts
+        latestImage = sample
+        if first == nil {
+            first = pts
+            lock.withLock { clockStart = ProcessInfo.processInfo.systemUptime }
+            Task { @MainActor [started] in started() }
+        }
+        guard let first else { return }
+        let elapsed = (pts - first).seconds
+        if elapsed - lock.withLock({ progress.elapsed }) >= 0.5 {
+            var current = url
+            current.removeAllCachedResourceValues()
+            let bytes = (try? current.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            lock.withLock { progress = RecordingStatus(elapsed: elapsed, bytes: Int64(bytes)) }
+        }
+    }
+
+    private func fail() {
+        closing = true
+        let error = writer.error ?? CaptureIssue.movieNotWritten
+        Task { @MainActor [failed] in failed(error) }
+    }
+
+    func finish(_ done: @escaping @MainActor @Sendable (Result<Void, Error>) -> Void) {
+        let stopTime = CMClockGetTime(CMClockGetHostTimeClock())
+        queue.async { [self] in
+            closing = true
+            guard !finishing, let last, writer.status == .writing else {
+                let error = writer.error ?? CaptureIssue.movieNotWritten
+                Task { @MainActor in done(.failure(error)) }
+                return
+            }
+            // A static window may emit no new samples for minutes. Some readers
+            // ignore a trailing empty edit, so put real video at the end.
+            if (stopTime - last).seconds > 0.25, let latestImage {
+                var timing = CMSampleTimingInfo(duration: frame, presentationTimeStamp: stopTime - frame,
+                                                decodeTimeStamp: .invalid)
+                var tail: CMSampleBuffer?
+                guard input.isReadyForMoreMediaData,
+                      CMSampleBufferCreateCopyWithNewTiming(allocator: kCFAllocatorDefault,
+                          sampleBuffer: latestImage, sampleTimingEntryCount: 1,
+                          sampleTimingArray: &timing, sampleBufferOut: &tail) == noErr,
+                      let tail, input.append(tail) else {
+                    let error = writer.error ?? CaptureIssue.movieNotWritten
+                    Task { @MainActor in done(.failure(error)) }
+                    return
+                }
+            }
+            self.latestImage = nil
+            finishing = true
+            writer.endSession(atSourceTime: CMTimeMaximum(last + frame, stopTime))
+            input.markAsFinished()
+            writer.finishWriting { [self] in
+                let result: Result<Void, Error> = writer.status == .completed
+                    ? .success(()) : .failure(writer.error ?? CaptureIssue.movieNotWritten)
+                Task { @MainActor in done(result) }
+            }
+        }
+    }
+
+    /// Cancellation removes the writer's file. Once a frame exists, leave a
+    /// recoverable staged movie even if the normal stop callback timed out.
+    func closePreservingMedia() {
+        queue.async { [self] in
+            closing = true
+            latestImage = nil
+            guard !finishing, writer.status == .writing else { return }
+            guard let last else {
+                writer.cancelWriting()
+                return
+            }
+            finishing = true
+            writer.endSession(atSourceTime: last + frame)
+            input.markAsFinished()
+            writer.finishWriting { [self] in
+                // Retain the writer through asynchronous finalization.
+                withExtendedLifetime(self) {}
+            }
+        }
     }
 }

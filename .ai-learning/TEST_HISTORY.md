@@ -1,5 +1,7 @@
 # Test history
 
+**Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). The final XCTest suite passed 86 tests. All 14 recorder and coordinator tests also passed under Thread Sanitizer. Two separate 100-cycle rapid-stop runs each published 100 movies without leftover partials. In the second run all 2,802 frames decoded and the longest stop took 219 ms. The rapid-stop trials preceded the reconnect and timeout changes. A duplicate timestamp and repeated cleanup are covered in the final test suite. No microphone, system audio or other application content was recorded.
+
 **Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). All 83 tests passed and the release build succeeded. The low-storage fixture rendered in light, dark and both high-contrast styles. Inspection of the light and dark high-contrast samples found the warning fully visible. Independent FFmpeg decode and packet timestamp checks passed for all six movies, covering 31,105 packets. Partial duration still fails the long test.
 
 **Round 6 popover follow-up** · In six fresh launches of an isolated build 10 test copy, the popover missed 19, 0, 0, 0, 0, 0 expected states respectively in sets of 40 presses. The probe checks window geometry 420 ms after each Accessibility press. A missed toggle can shift subsequent expectations. The count measures mismatched states, not independent defects. The cause is unresolved. The probe now prints the press number and the expected and observed states on each mismatch.

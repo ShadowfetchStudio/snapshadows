@@ -1,5 +1,7 @@
 # SnapShadows continuous review
 
+**Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). Compare a visible source with the same synthetic window hidden, logging source draws, frame callbacks and writer stalls on a dedicated display. Require full duration, no backward timestamps, no gaps over 0.5 seconds for continuous motion and a playable recovery file after interruption.
+
 **Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Repeat the complete moving window trial with more startup space and track menu changes separately from focus loss. Keep the duration, full decode and 0.5-second cadence requirements. Require all 40 requested visibility changes per launch.
 
 **Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Repeat both durations with more startup storage available and retain simultaneous source and encoded timestamps. Require full duration, a complete decode and no interval above 0.5 seconds on the moving pattern.

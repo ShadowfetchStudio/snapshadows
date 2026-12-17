@@ -17,15 +17,22 @@ The app owns a single last-capture reference. It keeps no persistent capture his
 
 ## Recording decision
 
-Use [SCRecordingOutput](https://developer.apple.com/documentation/screencapturekit/screcordingoutput) with a single [SCStream](https://developer.apple.com/documentation/screencapturekit/scstream) on macOS 15+. Apple describes the recording lifecycle and microphone controls in [Capture HDR content with ScreenCaptureKit](https://developer.apple.com/videos/play/wwdc2024/10088/). The system manages encoding, timestamp handling and file writing. The app configures four queued frames and retains no per-frame sample buffer queue.
+A single [SCStream](https://developer.apple.com/documentation/screencapturekit/scstream) supplies the selected target. The writer depends on the audio switches at startup.
 
-The app checks QuickTime movie and H.264 support before starting. MOV is used consistently for the file and the container. The frame interval is 1/30 second. Width and height are fit proportionally, capped at the source dimensions, then rounded to even encoder dimensions. Each side must be at least 16 pixels. The landscape bounds are 1920 × 1080, 1280 × 720, and 854 × 480. Portrait and ultrawide images fit inside those same bounds.
+- With both audio switches off, a serial stream output feeds complete frames with increasing timestamps into an AVAssetWriter H.264 input. The app skips frames when the input is busy. It retains one recent frame so a stationary window can end with a video sample near Stop. The movie is staged in the selected folder with a five-second fragment interval. An abrupt exit can still lose the current fragment or leave an unreadable file.
+- With either audio switch on, [SCRecordingOutput](https://developer.apple.com/documentation/screencapturekit/screcordingoutput) handles encoding, timestamps and sound. The startup volume can still interrupt this path when the save folder is on another volume. Apple's [capture session](https://developer.apple.com/videos/play/wwdc2024/10088/) describes microphone controls.
 
-Duration and file size are read from the recording output. A successful stop request starts finalization. The output delegate must signal completion before AVFoundation checks playability, duration, video dimensions, codec, and presence or absence of audio tracks. A video frame is decoded before the file receives its final name. Track count alone cannot prove an input is audible or synchronized.
+Both writers use QuickTime MOV and H.264. The requested interval follows the selected 30 or 60 fps setting. Actual cadence depends on source changes and system pressure. The output fits the chosen preset and source dimensions.
 
-The direct backend has no custom bitrate, separate-track promise, or pause control here. A custom writer would require evidence that one of those requirements justifies taking responsibility for synchronization and backpressure.
+For silent movies the live clock advances even while a window is static. File size is sampled as frames arrive and can lag while the writer buffers. For movies with audio, progress comes from the system recording output. The app waits for finalization and inspects the saved movie before publication. Track count alone cannot establish audibility or synchronization.
+
+Run `PROBE_STATIC=1 scripts/check-capture.sh PATH` against an empty test folder to check the final decoded timestamp of a stationary window. Run `PROBE_LONG_SECONDS=1800 scripts/check-capture.sh PATH` separately for motion and gaps. These probes only target a generated window and use no audio.
 
 ## Failure handling
+
+A running silent stream can reconnect once for `failedApplicationConnectionInterrupted`. The replacement reuses the existing content filter and configuration and continues the writer timeline. Callbacks from the obsolete stream are ignored. A Stop during restart waits for startup or the eight-second fallback. A successful reconnect leaves a warning so the user can review the movie. User cancellation, system stop, permission denial and unrelated errors cannot initiate a reconnect.
+
+Repeated cleanup must leave populated media intact. An empty writer can be cancelled. If recording times out after a frame, the writer tries to finish asynchronously in the staging folder. A late callback cannot publish that partial as a completed take. Recovery still depends on the available disk space and the surviving fragments.
 
 Files are staged beside their intended destination with a UUID and a partial suffix. An exclusive, same-directory rename prevents replacement of an existing capture. Duplicate names gain a number. A missing custom destination triggers a prompt to choose a folder. The default directory can be created automatically.
 

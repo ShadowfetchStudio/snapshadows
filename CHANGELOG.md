@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Silent recording now writes fragmented H.264 movies in the selected folder. The app preserves written frames after a timeout and can reconnect once to the same source after an interrupted connection. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
+
 Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds. [Round 7 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R7.md).
 
 Repeated popover checks exposed intermittent visibility mismatches. The probe now identifies individual failing presses.

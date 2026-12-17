@@ -139,9 +139,10 @@ struct WindowProbe {
         sweep.duration = 1
         sweep.autoreverses = true
         sweep.repeatCount = .infinity
-        marker.add(sweep, forKey: "probeMotion")
+        let staticPattern = ProcessInfo.processInfo.environment["PROBE_STATIC"] == "1"
+        if !staticPattern { marker.add(sweep, forKey: "probeMotion") }
         let animation = Task { @MainActor in
-            while !Task.isCancelled {
+            while !Task.isCancelled && !staticPattern {
                 pattern.tick += 1
                 pattern.displayIfNeeded()
                 pattern.layer?.displayIfNeeded()
@@ -157,6 +158,7 @@ struct WindowProbe {
         if let long = ProcessInfo.processInfo.environment["PROBE_LONG_SECONDS"].flatMap(Int.init), long > 0 {
             runs.append((.fullHD, .thirty, long))
         }
+        if staticPattern { runs = [(.hd, .thirty, 8)] }
         var sparse: [String] = []
         for (preset, rate, seconds) in runs {
             pattern.beginMeasurement()
@@ -179,15 +181,26 @@ struct WindowProbe {
             guard reader.canAdd(output) else { throw CaptureIssue.invalidMovie }
             reader.add(output)
             guard reader.startReading() else { throw CaptureIssue.invalidMovie }
+            var lastPTS = -1.0
             var cadence = MotionCadence()
             while let pts = autoreleasepool(invoking: {
                 output.copyNextSampleBuffer().map { CMSampleBufferGetPresentationTimeStamp($0).seconds }
             }) {
                 try cadence.add(pts)
+                lastPTS = pts
             }
             let frames = cadence.frames
             let gap = cadence.longestGap(through: info.duration)
             print("Pattern updates \(ticks), decoded frames \(frames), longest gap \(gap) s")
+            if staticPattern {
+                // The container duration alone may include an empty trailing edit.
+                print("Last decoded timestamp \(lastPTS) s")
+                guard reader.status == .completed, info.audioTracks == 0,
+                      lastPTS >= Double(seconds) - 0.5, abs(info.duration - lastPTS) < 0.25 else {
+                    throw CaptureIssue.invalidMovie
+                }
+                continue
+            }
             if gap > MotionCadence.maximumGap {
                 sparse.append("\(preset.label)@\(rate.rawValue) exceeded the moving-pattern gap limit with \(gap) s")
             }

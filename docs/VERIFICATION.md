@@ -1,5 +1,7 @@
 # Verification
 
+[Round 8](../.ai-learning/CRUCIBLE_2026-12-17_R8.md) · Silent recording now writes fragmented H.264 movies in the selected folder. The app preserves written frames after a timeout and can reconnect once to the same source after an interrupted connection. Long moving windows can still show multi-second freezes. Audio uses the original system recorder and still needs low-storage, mic and synchronization tests. Whole-display, picker, sleep and permission changes need dedicated trials.
+
 [Round 7](../.ai-learning/CRUCIBLE_2026-12-17_R7.md) · Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds. Long recording and intermittent menu visibility remain blocked. The advisory cannot prevent a system storage interruption.
 
 **Round 6 popover follow-up** · In six fresh launches of an isolated build 10 test copy, the popover missed 19, 0, 0, 0, 0, 0 expected states respectively in sets of 40 presses. The probe checks window geometry 420 ms after each Accessibility press. A missed toggle can shift subsequent expectations. The count measures mismatched states, not independent defects. The cause is unresolved. The probe now prints the press number and the expected and observed states on each mismatch.
