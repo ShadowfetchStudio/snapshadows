@@ -1,10 +1,14 @@
 # Implementation notes
 
+## Gap warning in build 14
+
+ScreenCaptureKit sends idle callbacks without an image while captured content is unchanged. The silent recorder writes no frame for them but records their timestamps. The gap warning needs sustained motion on both sides of a pause and at least half a second with no callback of any status. A deliberately still window therefore does not trigger it. A stalled service without a disconnect is reported only when motion resumes, and the recorder does not restart the stream.
+
 ## Menu and recording recovery in build 13
 
 A nonactivating AppKit panel follows the status item on its own screen. While visible it listens for outside mouse presses to dismiss. No outside keystrokes or click details are recorded. Local Escape cancels a cancellable operation or closes the panel. The status item still supports right-click Stop.
 
-After a silent capture connection interruption, the recorder permits one restart for the same target. A successful restart must deliver a written frame within eight seconds. On failure the movie ends at the disconnect, preserving still footage before it. A pause between sustained bursts of frames can also prompt a review warning. This heuristic cannot distinguish a deliberately paused animation from missing frames. Audio recordings use a separate system writer.
+After a silent capture connection interruption, the recorder permits one restart for the same target. A successful restart must deliver a written frame within eight seconds. On failure the movie ends at the disconnect, preserving still footage before it. A pause between sustained bursts of frames can also prompt a review warning. Audio recordings use a separate system writer.
 
 ## Capture ownership
 

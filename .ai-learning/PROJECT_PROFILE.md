@@ -1,5 +1,7 @@
 # Project profile: SnapShadows
 
+**Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). The gap warning now ignores a deliberate still pause. ScreenCaptureKit keeps reporting unchanged content while a window is still, and the silent recorder now counts those reports as proof that capture was running.
+
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). The menu uses a nonactivating panel with explicit outside-click and Escape handling. A failed silent reconnect stops at the last connection boundary instead of adding a frozen tail.
 
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). Silent recording now writes fragmented H.264 movies in the selected folder. The app preserves written frames after a timeout and can reconnect once to the same source after an interrupted connection.

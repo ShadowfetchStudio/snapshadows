@@ -16,6 +16,105 @@ final class RecordingTests: XCTestCase {
         XCTAssertFalse(still.possibleGap)
     }
 
+    func testServiceSilenceInsideAnIdlePauseIsStillAGap() {
+        var cadence = FrameCadence()
+        for i in 0...8 { cadence.accept(Double(i) / 30) }
+        for i in 1...30 { cadence.idle(8.0 / 30 + Double(i) / 30) } // One second of idle callbacks.
+        for time in [Double.nan, -1, 0.1] { cadence.idle(time) }     // Ignored: invalid or before the last frame.
+        for i in 0...8 { cadence.accept(2.5 + Double(i) / 30) }      // Then 1.2 s with no callback at all.
+        XCTAssertTrue(cadence.possibleGap)
+        var paused = FrameCadence()
+        for i in 0...8 { paused.accept(Double(i) / 30) }
+        for i in 1...60 { paused.idle(8.0 / 30 + Double(i) / 30) }
+        for i in 1...9 { paused.accept(8.0 / 30 + 2 + Double(i) / 30) }
+        XCTAssertFalse(paused.possibleGap)
+    }
+
+    /// ScreenCaptureKit keeps sending idle callbacks without an image while a
+    /// window is still (28.5 per second over a measured 30-second still phase).
+    /// It also refreshed one complete frame about a second into each still
+    /// phase, so a short deliberate pause is the case a gap check must accept.
+    func testIdleCallbacksDuringAStillPauseAreNotAGap() throws {
+        let (sink, folder) = try makeSink()
+        defer { finishAndRemove(sink, folder) }
+        let stream = SCStream(filter: SCContentFilter(), configuration: SCStreamConfiguration(), delegate: nil)
+        var time = 0.0
+        try deliver(9, .complete, to: sink, from: stream, time: &time)
+        try deliver(24, .idle, to: sink, from: stream, time: &time) // 0.8 s still
+        try deliver(9, .complete, to: sink, from: stream, time: &time)
+        XCTAssertFalse(sink.possibleGap, "A still window that kept reporting idle frames was flagged as a gap")
+    }
+
+    /// The same motion with the service silent for 0.8 seconds must still warn.
+    func testServiceSilenceBetweenMovingStretchesIsAGap() throws {
+        let (sink, folder) = try makeSink()
+        defer { finishAndRemove(sink, folder) }
+        let stream = SCStream(filter: SCContentFilter(), configuration: SCStreamConfiguration(), delegate: nil)
+        var time = 0.0
+        try deliver(9, .complete, to: sink, from: stream, time: &time)
+        time += 0.8
+        try deliver(9, .complete, to: sink, from: stream, time: &time)
+        XCTAssertTrue(sink.possibleGap)
+    }
+
+    private func makeSink() throws -> (SilentMovieSink, URL) {
+        let folder = try TestFolder.make()
+        let sink = try SilentMovieSink(url: folder.appendingPathComponent("cadence.mov"),
+                                       size: .init(width: 320, height: 240), fps: 30, started: {},
+                                       failed: { error in XCTFail(error.localizedDescription) })
+        return (sink, folder)
+    }
+
+    private func finishAndRemove(_ sink: SilentMovieSink, _ folder: URL) {
+        sink.closePreservingMedia()
+        sink.queue.sync {}
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Feed generated callbacks through the sink's real stream entry point, shaped
+    /// like ScreenCaptureKit's: complete frames carry an image, idle ones do not.
+    private func deliver(_ count: Int, _ status: SCFrameStatus, to sink: SilentMovieSink, from stream: SCStream,
+                         time: inout Double) throws {
+        for _ in 0..<count {
+            time += 1.0 / 30
+            let sample = try Self.callback(status, at: time)
+            sink.queue.sync { sink.stream(stream, didOutputSampleBuffer: sample, of: .screen) }
+            // Give the real-time encoder time to accept each generated frame.
+            usleep(5_000)
+        }
+    }
+
+    private static func callback(_ status: SCFrameStatus, at seconds: Double) throws -> CMSampleBuffer {
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30),
+                                        presentationTimeStamp: CMTime(seconds: seconds, preferredTimescale: 600),
+                                        decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        if status == .complete {
+            var buffer: CVPixelBuffer?
+            XCTAssertEqual(CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_32BGRA, nil, &buffer), kCVReturnSuccess)
+            let image = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(image, [])
+            memset(CVPixelBufferGetBaseAddress(image), 0, CVPixelBufferGetDataSize(image))
+            CVPixelBufferUnlockBaseAddress(image, [])
+            var description: CMVideoFormatDescription?
+            XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: image,
+                                                                        formatDescriptionOut: &description), noErr)
+            XCTAssertEqual(CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: image,
+                formatDescription: try XCTUnwrap(description), sampleTiming: &timing, sampleBufferOut: &sample), noErr)
+        } else {
+            XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: true,
+                makeDataReadyCallback: nil, refcon: nil, formatDescription: nil, sampleCount: 1,
+                sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0,
+                sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
+        }
+        let result = try XCTUnwrap(sample)
+        let attachments = try XCTUnwrap(CMSampleBufferGetSampleAttachmentsArray(result, createIfNecessary: true))
+        let first = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+        CFDictionarySetValue(first, Unmanaged.passUnretained(SCStreamFrameInfo.status.rawValue as CFString).toOpaque(),
+                             Unmanaged.passUnretained(NSNumber(value: status.rawValue)).toOpaque())
+        return result
+    }
+
     @MainActor
     func testSilentWriterWithoutAFrameNeverReportsSuccess() async throws {
         let folder = try TestFolder.make()

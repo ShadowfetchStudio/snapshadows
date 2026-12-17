@@ -312,20 +312,39 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
 
 /// Sparse frames are normal on a static screen. Flag a possible pause only
 /// when sustained activity brackets it, using timestamps the writer accepted.
+/// ScreenCaptureKit keeps sending idle callbacks while content is unchanged,
+/// so a pause counts only if the service itself also went silent.
 struct FrameCadence {
     private var previous: Double?
+    private var heard: Double?
+    private var silence = 0.0
     private var streak = 0
     private var pending = false
     private(set) var possibleGap = false
 
+    /// The service reported unchanged content. No frame is written for it.
+    mutating func idle(_ seconds: Double) {
+        guard seconds.isFinite, let previous, seconds > previous else { return }
+        hear(seconds)
+    }
+
+    private mutating func hear(_ seconds: Double) {
+        guard let heard else { self.heard = seconds; return }
+        guard seconds > heard else { return }
+        silence = max(silence, seconds - heard)
+        self.heard = seconds
+    }
+
     mutating func accept(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        guard let previous else { self.previous = seconds; return }
+        guard let previous else { self.previous = seconds; heard = seconds; return }
         let delta = seconds - previous
         guard delta > 0 else { return }
         self.previous = seconds
+        hear(seconds)
+        defer { silence = 0 }
         if delta > 0.1 {
-            pending = streak >= 5 && delta >= 0.5
+            pending = streak >= 5 && silence >= 0.5
             streak = 0
         } else {
             streak = min(5, streak + 1)
@@ -393,11 +412,27 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard !closing, type == .screen, sample.isValid, sample.imageBuffer != nil,
+        guard !closing, type == .screen, sample.isValid,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
-              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
-        appendFrame(sample, from: ObjectIdentifier(stream))
+              let raw = attachments.first?[.status] as? Int else { return }
+        switch SCFrameStatus(rawValue: raw) {
+        case .complete where sample.imageBuffer != nil:
+            appendFrame(sample, from: ObjectIdentifier(stream))
+        case .idle:
+            noteIdle(sample.presentationTimeStamp, from: ObjectIdentifier(stream))
+        default:
+            return
+        }
+    }
+
+    // Called only on the stream output queue. Idle callbacks carry no image.
+    // They show the service is running while the content stays unchanged.
+    private func noteIdle(_ pts: CMTime, from streamID: ObjectIdentifier) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard !closing, disconnectedSource != streamID, pts.isNumeric, let first else { return }
+        let elapsed = (pts - first).seconds
+        lock.withLock { cadence.idle(elapsed) }
     }
 
     // Called only on the stream output queue.

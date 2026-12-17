@@ -1,5 +1,7 @@
 # SnapShadows continuous review
 
+**Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). Inject a stall with no callbacks of any status into a generated moving window and test a bounded restart. Check frame intervals, preserved media, false warnings on still pauses and Stop latency in every run.
+
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). Record a continuously moving fixture across display changes and interrupt audio on a dedicated device. Check frame intervals, audio drift, preserved media and menu focus in every run.
 
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). Compare a visible source with the same synthetic window hidden, logging source draws, frame callbacks and writer stalls on a dedicated display. Require full duration, no backward timestamps, no gaps over 0.5 seconds for continuous motion and a playable recovery file after interruption.

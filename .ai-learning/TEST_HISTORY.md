@@ -1,5 +1,7 @@
 # Test history
 
+**Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). All 92 tests passed, including two stream-entry cadence tests and a pure cadence test for silence inside an idle pause. The new still-pause test failed on the unchanged code. The 19 recorder and coordinator tests passed under Thread Sanitizer with no reports. The Release build succeeded as build 14. A generated window with a 0.8-second still pause raised the gap warning in 6 of 6 unchanged-build trials and 0 of 6 fixed-build trials. Recording used generated test windows only, without audio.
+
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). All 89 tests passed, including panel geometry on a secondary screen, cadence classification and a writer cutoff regression. Before the final cutoff adjustment, 100 real starts and stops saved 100 decodable clips with zero partial files. The slowest Stop took 1,025 ms. Recording used generated test windows only, without audio.
 
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). The final XCTest suite passed 86 tests. All 14 recorder and coordinator tests also passed under Thread Sanitizer. Two separate 100-cycle rapid-stop runs each published 100 movies without leftover partials. In the second run all 2,802 frames decoded and the longest stop took 219 ms. The rapid-stop trials preceded the reconnect and timeout changes. A duplicate timestamp and repeated cleanup are covered in the final test suite. No microphone, system audio or other application content was recorded.

@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). Over four alternating runs of 200,000 generated idle callbacks, the recorder callback took a median of 23.2 and 30.8 ns per call before and 681.5 and 687.3 ns after, about 20 microseconds a second at 30 callbacks per second. End-to-end recording CPU time had a median of 0.205 seconds before and 0.208 seconds after across six trials each. During a 30-second still phase ScreenCaptureKit sent 855 idle callbacks and 2 complete frames, with no silence longer than 43 ms.
+
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). Two simultaneous ten-minute generated 1080p30 captures had callback gaps of 3.411 and 3.119 seconds with zero writer rejections at the gaps. The standard setting used 15.88 CPU seconds and the uncapped experiment used 22.79. Both movies decoded fully but still showed 3.282 and 3.100 second gaps. Retain the standard setting. Six short moving trials passed, including 868 frames over 30 seconds with a 46.7 ms maximum interval. The nominal 60 fps trial reached 54.62 fps.
 
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). The five short motion presets passed. On the first 30-minute run AVFoundation and FFmpeg decoded 48,985 frames. Duration was 1,800.038 seconds. The motion check failed with 46 gaps over half a second and a 4.177-second maximum. The source itself paused for 2.079 seconds and 21,922 draws were occluded.
