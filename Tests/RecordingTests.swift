@@ -13,6 +13,45 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(CaptureSilence.action(age: 9, refreshed: false), .finish)
     }
 
+    /// Round 12 measured 55.1 to 56.4 fps at the 60 fps setting and 28.3 to 28.9 at 30 on a
+    /// 100 Hz display, where frames land only on 10 ms refreshes.
+    func testPacerKeepsTheChosenRateOnFasterOrEqualRefreshRates() {
+        func admitted(fps: Int, refresh: Double, seconds: Double = 10, jitter: Double = 0) -> Int {
+            var pacer = FramePacer(fps: fps)
+            var count = 0
+            var index = 0.0
+            while index / refresh < seconds {
+                let wobble = jitter * (index.truncatingRemainder(dividingBy: 2) == 0 ? 1 : -1)
+                if pacer.admit(100 + index / refresh + wobble) { count += 1 }
+                index += 1
+            }
+            return count
+        }
+        XCTAssertEqual(admitted(fps: 60, refresh: 100), 600, accuracy: 1)
+        XCTAssertEqual(admitted(fps: 30, refresh: 100), 300, accuracy: 1)
+        XCTAssertEqual(admitted(fps: 60, refresh: 120), 600, accuracy: 1)
+        XCTAssertEqual(admitted(fps: 60, refresh: 60, jitter: 0.0015), 600, accuracy: 1)
+        XCTAssertEqual(admitted(fps: 30, refresh: 60, jitter: 0.0015), 300, accuracy: 1)
+        XCTAssertEqual(admitted(fps: 60, refresh: 50), 500, accuracy: 1, "A slower display keeps every refresh")
+
+        XCTAssertEqual(SilentMovieSink.requestInterval(fps: 60), CMTime(value: 1, timescale: 120))
+        XCTAssertEqual(SilentMovieSink.requestInterval(fps: 30), CMTime(value: 1, timescale: 30))
+        // ScreenCaptureKit's 30 fps limit gives 30 and 40 ms steps on 100 Hz. The pacer must keep them all.
+        var steady = FramePacer(fps: 30)
+        var time = 0.0
+        for index in 0..<300 {
+            XCTAssertTrue(steady.admit(time), "frame \(index)")
+            time += index % 3 == 0 ? 0.03 : 0.04
+        }
+
+        var pacer = FramePacer(fps: 60)
+        XCTAssertTrue(pacer.admit(1))
+        XCTAssertFalse(pacer.admit(.nan))
+        XCTAssertTrue(pacer.admit(5), "After a still pause the next change is written at once")
+        XCTAssertFalse(pacer.admit(5.005))
+        XCTAssertTrue(pacer.admit(5 + 1.0 / 60))
+    }
+
     func testCadenceRequiresMotionOnBothSidesOfAPause() {
         var cadence = FrameCadence()
         for i in 0...8 { cadence.accept(Double(i) / 30) }
@@ -64,6 +103,23 @@ final class RecordingTests: XCTestCase {
         time += 0.8
         try deliver(9, .complete, to: sink, from: stream, time: &time)
         XCTAssertTrue(sink.possibleGap)
+    }
+
+    /// Hiding or minimizing a recorded window makes ScreenCaptureKit send one suspended
+    /// status and then no callbacks at all until the window returns (measured: 5 s of
+    /// silence after one status 3). That silence is not a stalled service.
+    func testSuspendedSourceSilenceIsNotACaptureStall() throws {
+        let (sink, folder) = try makeSink()
+        defer { finishAndRemove(sink, folder) }
+        let stream = SCStream(filter: SCContentFilter(), configuration: SCStreamConfiguration(), delegate: nil)
+        var time = 0.0
+        try deliver(9, .complete, to: sink, from: stream, time: &time)
+        XCTAssertNotNil(sink.heartbeat(for: stream))
+        try deliver(1, .suspended, to: sink, from: stream, time: &time)
+        XCTAssertNil(sink.heartbeat(for: stream), "A suspended source was timed as a stall and would end the recording")
+        time += 5
+        try deliver(3, .idle, to: sink, from: stream, time: &time)
+        XCTAssertNotNil(sink.heartbeat(for: stream), "Callbacks after the window returns must restart the stall check")
     }
 
     private func makeSink() throws -> (SilentMovieSink, URL) {
@@ -241,6 +297,34 @@ final class RecordingTests: XCTestCase {
         XCTAssertTrue(gate.requestStop())
         XCTAssertFalse(gate.requestStop())
         XCTAssertTrue(gate.finish())
+    }
+
+    /// A 720-second recording with system audio saved only 374 seconds with no warning:
+    /// macOS purged startup-disk space, stopped the stream, and the system writer's
+    /// finish callback arrived as if the person had pressed Stop.
+    func testRecordingOutputFinishingWithoutStopIsAnEarlyEnd() {
+        var gate = RecordingGate()
+        _ = gate.streamReady()
+        _ = gate.outputReady()
+        XCTAssertFalse(gate.endedEarly)
+        XCTAssertTrue(gate.outputFinished(), "macOS ended the recording, but it was treated as a requested Stop")
+        XCTAssertTrue(gate.endedEarly)
+        XCTAssertTrue(gate.finish())
+        XCTAssertFalse(gate.outputFinished())
+
+        var stopped = RecordingGate()
+        _ = stopped.streamReady()
+        _ = stopped.outputReady()
+        XCTAssertTrue(stopped.requestStop())
+        XCTAssertFalse(stopped.outputFinished())
+        XCTAssertFalse(stopped.endedEarly)
+    }
+
+    func testEarlyEndNoticeNamesTheSystemReasonWhenOneArrives() {
+        let storage = NSError(domain: SCStreamErrorDomain, code: -3822)
+        XCTAssertEqual(DirectRecorder.earlyEndNotice(storage), CaptureIssue.lowSystemStorage.localizedDescription)
+        let generic = DirectRecorder.earlyEndNotice(nil)
+        XCTAssertTrue(generic.contains("before you chose Stop"), generic)
     }
 
     func testTerminalFailureSuppressesLateCallbacks() {

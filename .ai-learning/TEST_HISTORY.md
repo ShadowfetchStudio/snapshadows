@@ -1,5 +1,7 @@
 # Test history
 
+**Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). All 99 tests passed. Thread Sanitizer reported nothing across 28 recording and coordinator tests. Own-process audio runs saved 374.0 s and 165.8 s of 720 s and 660 s before macOS purged storage. Hidden-window trials saved 30.13 s and 30.07 s. Capture tests used only the test processes' own windows and sound, never the microphone.
+
 **Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). All 94 tests passed. All 100 rapid stops produced decodable movies with no partials. Separate connection replacement, stalled replacement and Stop during replacement tests produced readable movies. The static and six motion presets passed. Capture tests used only generated windows, without microphone or system audio.
 
 **Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). All 92 tests passed, including two stream-entry cadence tests and a pure cadence test for silence inside an idle pause. The new still-pause test failed on the unchanged code. The 19 recorder and coordinator tests passed under Thread Sanitizer with no reports. The Release build succeeded as build 14. A generated window with a 0.8-second still pause raised the gap warning in 6 of 6 unchanged-build trials and 0 of 6 fixed-build trials. Recording used generated test windows only, without audio.

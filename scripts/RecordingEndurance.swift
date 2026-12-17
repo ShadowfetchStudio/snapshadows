@@ -11,9 +11,14 @@
 // movie and reads the number back to count delivered, repeated and skipped frames.
 //
 //   RecordingEndurance record <folder> <1080|720|480|native> <30|60> <seconds> [window-width-points]
+//     STILL_AT=<s> STILL_FOR=<s> hold the pattern still for a stretch of the recording.
+//     HIDE_AT=<s> HIDE_FOR=<s> [HIDE_MODE=app] take the window off screen for a stretch, then show it again.
 //   RecordingEndurance analyze <movie>
 //   RecordingEndurance scan <folder>
 //   RecordingEndurance churn <folder> <cycles>   (start and stop at every stage of startup)
+//   RecordingEndurance shots <folder> <count> [window-width-points]   (screenshot latency, PNG, own window)
+//   RecordingEndurance audio <folder> <30|60> <seconds> [pause-at pause-for]   (see AudioSync.swift)
+//   RecordingEndurance analyze-audio <movie>
 import AppKit
 import AVFoundation
 import Darwin
@@ -35,11 +40,13 @@ enum FrameCode {
 
 /// A layer-hosting view: compositing does the work, so even a 4K pattern costs little CPU.
 @MainActor
-private final class Pattern: NSView {
+final class Pattern: NSView {
     private let texture = CALayer()
     private var cells: [CALayer] = []
     private(set) var frame_ = 0
     private var link: CADisplayLink?
+    /// White or black for the cell after the frame number, from the host time the frame is shown.
+    var marker: ((CFTimeInterval) -> Bool)?
 
     init(size: CGSize) {
         super.init(frame: CGRect(origin: .zero, size: size))
@@ -56,9 +63,9 @@ private final class Pattern: NSView {
         // Layer coordinates start at the bottom left. The code strip sits at the top of the frame.
         let stripHeight = FrameCode.top * 2 + FrameCode.cell
         strip.frame = CGRect(x: 0, y: size.height - stripHeight,
-                             width: FrameCode.left * 2 + CGFloat(FrameCode.bits + 2) * FrameCode.pitch, height: stripHeight)
+                             width: FrameCode.left * 2 + CGFloat(FrameCode.bits + 3) * FrameCode.pitch, height: stripHeight)
         root.addSublayer(strip)
-        for index in 0..<(FrameCode.bits + 2) {
+        for index in 0..<(FrameCode.bits + 3) {
             let cell = CALayer()
             let center = FrameCode.center(of: index)
             cell.frame = CGRect(x: center.x - FrameCode.cell / 2, y: size.height - center.y - FrameCode.cell / 2,
@@ -79,6 +86,8 @@ private final class Pattern: NSView {
     }
 
     func stop() { link?.invalidate() }
+    /// Holds the pattern completely still, so the window has no changes to deliver.
+    func hold(_ still: Bool) { link?.isPaused = still }
 
     @objc private func step(_ link: CADisplayLink) {
         frame_ += 1
@@ -87,6 +96,9 @@ private final class Pattern: NSView {
         for bit in 0..<FrameCode.bits {
             let on = (frame_ >> bit) & 1 == 1
             cells[bit + 2].backgroundColor = on ? NSColor.white.cgColor : NSColor.black.cgColor
+        }
+        if let marker {
+            cells[FrameCode.bits + 2].backgroundColor = marker(link.targetTimestamp) ? NSColor.white.cgColor : NSColor.black.cgColor
         }
         // Scroll diagonally through the texture so every macroblock changes every frame.
         let dx = CGFloat((frame_ * 7) % 512), dy = CGFloat((frame_ * 3) % 512)
@@ -190,6 +202,9 @@ struct RecordingEndurance {
                 case "analyze": try await analyze(Array(arguments.dropFirst()))
                 case "scan": scan(Array(arguments.dropFirst()))
                 case "churn": try await churn(Array(arguments.dropFirst()))
+                case "shots": try await shots(Array(arguments.dropFirst()))
+                case "audio": try await AudioSync.record(Array(arguments.dropFirst()))
+                case "analyze-audio": try await AudioSync.analyze(Array(arguments.dropFirst()))
                 default: throw CocoaError(.featureUnsupported)
                 }
                 ProcessInfo.processInfo.endActivity(activity)
@@ -235,6 +250,32 @@ struct RecordingEndurance {
             phases.append(capture.phase)
             guard capture.phase == .recording, recordingAt == nil else { return }
             recordingAt = .now
+            // STILL_AT and STILL_FOR (seconds into the recording): hold the window still, then move again.
+            let environment = ProcessInfo.processInfo.environment
+            if let at = environment["STILL_AT"].flatMap(Double.init), let length = environment["STILL_FOR"].flatMap(Double.init) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(at))
+                    pattern.hold(true)
+                    print(String(format: "STILL from=%.1f for=%.1f", at, length))
+                    try? await Task.sleep(for: .seconds(length))
+                    pattern.hold(false)
+                    print("MOVING again")
+                }
+            }
+            // HIDE_AT and HIDE_FOR: take the window off screen, as hiding the app does, then show it again.
+            if let at = environment["HIDE_AT"].flatMap(Double.init), let length = environment["HIDE_FOR"].flatMap(Double.init) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(at))
+                    // HIDE_MODE=app hides this process, as Command-H does. Otherwise the window is ordered out.
+                    let wholeApp = environment["HIDE_MODE"] == "app"
+                    if wholeApp { NSApp.hide(nil) } else { window.orderOut(nil) }
+                    let listed = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(window.windowNumber)) as? [[String: Any]])?.count ?? -1
+                    print(String(format: "HIDDEN from=%.1f for=%.1f mode=%@ still_listed=%d", at, length, wholeApp ? "app" : "window", listed))
+                    try? await Task.sleep(for: .seconds(length))
+                    if wholeApp { NSApp.unhideWithoutActivation() } else { window.orderBack(nil) }
+                    print("SHOWN again")
+                }
+            }
             let ticks0 = pattern.frame_
             sampler = Task { @MainActor in
                 var last = ContinuousClock.now
@@ -386,6 +427,46 @@ struct RecordingEndurance {
         print(String(format: "CHURN cycles=%d saved=%d failed=%d published=%d partials=%d slowest_stop_ms=%.0f footprint_mb=%.1f->%.1f",
                      cycles, saved, failed, movies.count, unfinished.count, slowest, memoryBefore.footprint, memoryAfter.footprint))
         for (text, count) in failures.sorted(by: { $0.key < $1.key }) { print("FAILURE x\(count) \(text)") }
+    }
+
+    /// Screenshot latency of this process's own pattern window: the capture call alone, then the
+    /// app's whole path (coordinator, capture, PNG encoding and save) from start to completion.
+    static func shots(_ arguments: [String]) async throws {
+        guard arguments.count >= 2, let count = Int(arguments[1]), count > 0 else { throw CocoaError(.fileWriteInvalidFileName) }
+        let folder = URL(fileURLWithPath: arguments[0], isDirectory: true)
+        let width = CGFloat(arguments.count > 2 ? Int(arguments[2]) ?? 1920 : 1920)
+        let (window, pattern, source) = try await hiddenWindow(size: CGSize(width: width, height: (width * 9 / 16).rounded()))
+        defer { pattern.stop(); window.orderOut(nil); window.close() }
+        let target = try ResolvedTarget(filter: SCContentFilter(desktopIndependentWindow: source))
+        let engine = ScreenshotEngine()
+        var direct: [Double] = []
+        for _ in 0..<count {
+            let began = ContinuousClock.now
+            _ = try await engine.capture(target)
+            direct.append((ContinuousClock.now - began) / .milliseconds(1))
+        }
+        let capture = CaptureCoordinator(permissions: NoPrompts(), selector: HiddenWindowTarget(source), store: MediaStore())
+        let request = CaptureRequest(mode: .screenshot, target: .window, folder: folder)
+        var whole: [Double] = []
+        var bytes: Int64 = 0
+        for _ in 0..<count {
+            let began = ContinuousClock.now
+            let media: CapturedMedia = try await withCheckedThrowingContinuation { waiting in
+                capture.completed = { result, _, _ in waiting.resume(with: result ?? .failure(CancellationError())) }
+                guard capture.start(request) else {
+                    waiting.resume(throwing: CaptureIssue.recording("Capture did not start"))
+                    return
+                }
+            }
+            whole.append((ContinuousClock.now - began) / .milliseconds(1))
+            bytes = media.byteCount
+        }
+        func summary(_ values: [Double]) -> String {
+            let sorted = values.sorted()
+            return String(format: "first=%.1f p50=%.1f p95=%.1f max=%.1f", values[0], sorted[sorted.count / 2],
+                          sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * 0.95))], sorted.last!)
+        }
+        print("SHOTS count=\(count) pixels=\(target.pixels) capture_ms \(summary(direct)) | saved_png_ms \(summary(whole)) bytes=\(bytes) footprint_mb=\(String(format: "%.1f", ProcessSample.memory().footprint))")
     }
 
     /// Decodes every frame and reads the frame number back.

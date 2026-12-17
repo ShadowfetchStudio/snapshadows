@@ -1,5 +1,7 @@
 # Improvement backlog (prioritized, 2026-12-15)
 
+**Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). Run a complete 30-minute audio recording once the startup disk has more free space, and repeat it with the microphone on a dedicated device. Record another application's sound only with the owner's consent. Then measure 30 fps cadence again with someone active at the Mac.
+
 **Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). Repeat on a static display and a physical second screen across display mode changes. Verify the same selection, an accurate end time, real mouse dismissal and continuous audio.
 
 **Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). Inject a stall with no callbacks of any status into a generated moving window and test a bounded restart. Check frame intervals, preserved media, false warnings on still pauses and Stop latency in every run.

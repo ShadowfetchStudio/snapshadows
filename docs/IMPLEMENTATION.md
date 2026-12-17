@@ -8,7 +8,7 @@ ScreenCaptureKit sends idle callbacks without an image while captured content is
 
 A nonactivating AppKit panel follows the status item on its own screen. While visible it listens for outside mouse presses to dismiss. No outside keystrokes or click details are recorded. Local Escape cancels a cancellable operation or closes the panel. The status item still supports right-click Stop.
 
-After a silent capture connection interruption, the recorder permits one restart for the same target. A successful restart must deliver a written frame within eight seconds. On failure the movie ends at the disconnect, preserving still footage before it. A pause between sustained bursts of frames can also prompt a review warning. Audio recordings use a separate system writer.
+At 60 fps the silent recorder asks for frames every 1/120 s and keeps them on an even 60 fps grid, because frames can only land on display refreshes. A hidden or minimized source sends one suspended status and then nothing; the stall check waits for it, and only a window missing from the full window list counts as closed. After a silent capture connection interruption, the recorder permits one restart for the same target. A successful restart must deliver a written frame within eight seconds. On failure the movie ends at the disconnect, preserving still footage before it. A pause between sustained bursts of frames can also prompt a review warning. Audio recordings use a separate system writer.
 
 ## Capture ownership
 
@@ -30,7 +30,7 @@ The app owns a single last-capture reference. It keeps no persistent capture his
 A single [SCStream](https://developer.apple.com/documentation/screencapturekit/scstream) supplies the selected target. The writer depends on the audio switches at startup.
 
 - With both audio switches off, a serial stream output feeds complete frames with increasing timestamps into an AVAssetWriter H.264 input. The app skips frames when the input is busy. It retains one recent frame so a stationary window can end with a video sample near Stop. The movie is staged in the selected folder with a five-second fragment interval. An abrupt exit can still lose the current fragment or leave an unreadable file.
-- With either audio switch on, [SCRecordingOutput](https://developer.apple.com/documentation/screencapturekit/screcordingoutput) handles encoding, timestamps and sound. The startup volume can still interrupt this path when the save folder is on another volume. Apple's [capture session](https://developer.apple.com/videos/play/wwdc2024/10088/) describes microphone controls.
+- With either audio switch on, [SCRecordingOutput](https://developer.apple.com/documentation/screencapturekit/screcordingoutput) handles encoding, timestamps and sound. The startup volume can still interrupt this path when the save folder is on another volume. If the system writer finishes without a Stop request, the recorder keeps the file and warns, naming the stream's own error when it arrives within 750 ms. Apple's [capture session](https://developer.apple.com/videos/play/wwdc2024/10088/) describes microphone controls.
 
 Both writers use QuickTime MOV and H.264. The requested interval follows the selected 30 or 60 fps setting. Actual cadence depends on source changes and system pressure. The output fits the chosen preset and source dimensions.
 

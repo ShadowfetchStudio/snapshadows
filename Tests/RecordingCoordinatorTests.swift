@@ -219,6 +219,33 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertEqual(try contents(folder).filter(StagedFile.isStagedName), [])
     }
 
+    /// Hiding the app (Command-H) or ordering a window out removes it from the on-screen
+    /// list while the window still exists. Round 12 measured the old check stopping such a
+    /// recording within two seconds as "The recorded window closed."
+    @MainActor
+    func testHiddenWindowKeepsRecordingUntilStop() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hidden = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 80), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        hidden.isReleasedWhenClosed = false
+        hidden.orderBack(nil)
+        hidden.orderOut(nil)
+        defer { hidden.close() }
+        let session = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(),
+                                         selector: ImmediateTarget(target(windowID: CGWindowID(hidden.windowNumber))),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }), makeSession: { session })
+        let run = await record(capture, request(folder, target: .window)) { capture in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(2600))
+                capture.stop()
+            }
+        }
+        XCTAssertNil(run.warning, "A hidden window was reported as closed and its recording stopped")
+        XCTAssertNotNil(try? run.result?.get())
+    }
+
     @MainActor
     func testSystemStorageStopPreservesWarningAndNextRecordingStartsClean() async throws {
         let folder = try TestFolder.make()

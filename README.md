@@ -3,9 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 15** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Existing downloads are unchanged.
+**Source candidate · 0.3.1 build 16** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Existing downloads are unchanged.
 
-**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
+**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early; SnapShadows now warns when that happens and keeps what was recorded. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. Hiding the app or window you are recording pauses the picture instead of ending the recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
@@ -92,7 +92,7 @@ The panel lists your most recent captures; click one to open it, or **Show All**
 
 ## Record a movie
 
-Choose **Record**, a resolution (Native up to 4096 × 2304, 1080p, 720p or 480p) and 30 or 60 fps. Set pointer visibility, click highlighting, system sound and the default microphone before selecting your target. Both audio sources start off. The output fits inside the chosen size without enlarging small sources. Frames arrive when the screen changes, so a still screen records fewer frames; with constant motion the live probe measured about 29 fps at 30 and 54–56 fps at 60 on a 100 Hz display, where frames can only land on 10 ms refresh boundaries.
+Choose **Record**, a resolution (Native up to 4096 × 2304, 1080p, 720p or 480p) and 30 or 60 fps. Set pointer visibility, click highlighting, system sound and the default microphone before selecting your target. Both audio sources start off. The output fits inside the chosen size without enlarging small sources. Frames arrive when the screen changes, so a still screen records fewer frames; with constant motion the live probe measured about 29 fps at 30 and, for recordings without audio, 60.0 fps at 60 on a 100 Hz display, where frames can only land on 10 ms refresh boundaries. Recordings with audio still reach about 55 fps at 60.
 
 The red menu-bar indicator shows elapsed media time. Click it for file size and **Stop Recording**, right-click to stop directly, or press **⌥⇧0**. Quitting, sleep, low disk space (under 128 MB free), a closed window or a disconnected display stop the recording and save what was captured; macOS itself may also end a recording when the startup disk is nearly full, and SnapShadows then saves what was recorded and says why. If the save folder's drive is disconnected, the recording stops and its unfinished file stays on that drive, usually unplayable. During shutdown or log out SnapShadows saves without asking. After the file is finalized and checked, the preview can play the MOV. If a save fails, keep any `.partial.mov` file identified in the error. An unfinished movie may be unplayable. If SnapShadows quits unexpectedly while recording, macOS may still finish the file (it did in a force-quit test); the panel lists it as unfinished, and you can open it in QuickTime Player to check.
 
@@ -140,4 +140,4 @@ Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 11 findings](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 12 findings](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

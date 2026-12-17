@@ -186,6 +186,14 @@ final class CaptureCoordinator {
         _ = transition(.finalizing, id)
     }
 
+    /// A hidden app or minimized window leaves the on-screen list but still exists, and
+    /// recording resumes when it returns. Only a window missing from the full list has closed.
+    /// Nil when the window server gives no answer.
+    nonisolated static func windowExists(_ id: CGWindowID) -> Bool? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        return windows.contains { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == id }
+    }
+
     private func watch(_ id: UUID, folder: URL) {
         watchTask?.cancel()
         watchTask = Task { [weak self] in
@@ -197,12 +205,9 @@ final class CaptureCoordinator {
                 self.progress = recorder.status
                 self.changed?()
                 ticks += 1
-                if ticks.isMultiple(of: 4), let windowID = self.windowID {
-                    let windows = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]]
-                    if windows?.isEmpty == true {
-                        self.stop(reason: "The recorded window closed.")
-                        return
-                    }
+                if ticks.isMultiple(of: 4), let windowID = self.windowID, Self.windowExists(windowID) == false {
+                    self.stop(reason: "The recorded window closed.")
+                    return
                 }
                 if ticks.isMultiple(of: 6) {
                     do { try await self.store.checkRecordingSpace(folder) }

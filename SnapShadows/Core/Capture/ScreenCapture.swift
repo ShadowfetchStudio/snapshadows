@@ -9,6 +9,9 @@ struct ResolvedTarget {
     let pixels: PixelSize
     let displayID: CGDirectDisplayID?
     let windowID: CGWindowID?
+    /// The app always leaves its own sounds out. Only the audio harness, whose filter holds
+    /// nothing but its own window and test tone, records the current process.
+    var excludesOwnAudio = true
 
     init(filter: SCContentFilter, region: DisplayRegion? = nil, displayID: CGDirectDisplayID? = nil) throws {
         let scale = CGFloat(filter.pointPixelScale)
@@ -56,7 +59,7 @@ struct ResolvedTarget {
             config.showMouseClicks = video.cursor && video.showClicks
             config.capturesAudio = video.systemAudio
             config.captureMicrophone = video.microphone
-            config.excludesCurrentProcessAudio = true
+            config.excludesCurrentProcessAudio = excludesOwnAudio
             config.streamName = "SnapShadows"
         }
         return config
