@@ -7,7 +7,9 @@
 
 **Audio progress** · An exclamation mark beside the timer means neither recorded time nor file size has increased for 12 seconds. Open the menu and check the source. You can stop and review the file. The warning clears when either measure increases. A progressing timer does not rule out frozen video.
 
-**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early; SnapShadows now warns when that happens and keeps what was recorded. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. Hiding the app or window you are recording pauses the picture instead of ending the recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
+**Recording check** · Build 17 saved a 30-minute test window with a synchronized tone. It averaged 28.61 fps at the 30 fps setting. The longest frame interval was 80 ms. Microphone input and other applications remain unverified. [Measurements and limits](.ai-learning/CRUCIBLE_2026-12-17_R13.md).
+
+Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early; SnapShadows now warns when that happens and keeps what was recorded. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. Hiding the app or window you are recording pauses the picture instead of ending the recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 

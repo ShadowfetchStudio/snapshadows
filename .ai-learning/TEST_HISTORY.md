@@ -1,5 +1,7 @@
 # Test history
 
+**[Round 13 · Build 17 recording and Recent](CRUCIBLE_2026-12-17_R13.md)** · A 30-minute moving-window and tone test saved 1,800.167 seconds at 1920 × 1080. All 900 sound transitions matched. Audio had zero timestamp gaps, overlaps or silent runs. Video averaged 28.61 fps at a 30 fps limit. The longest frame interval was 80 ms. The full file decoded and 51,500 packet and frame timestamps passed the ordering checks. At one minute the harness footprint was 61.2 MB. Minutes 2–30 ranged from 46.3 to 46.8 MB and ended at 46.5 MB. The harness used 48.09 CPU seconds. Finalization and initial verification took 199 ms. Video p95 interval was 40 ms. Mean audio offset was −29.5 ms, ranging from −61.7 to −3.3 ms. The drift estimate was +0.025 ms/min. The concurrent workloads differed from the ten-minute baseline, so the numbers do not isolate the cost of the progress warning.
+
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The baseline passed 99 XCTest cases. The new stalled-writer case then failed on the prior behavior. Build 17 passed all 101 cases. See the recording evidence below.
 
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). All 99 tests passed. Thread Sanitizer reported nothing across 28 recording and coordinator tests. Own-process audio runs saved 374.0 s and 165.8 s of 720 s and 660 s before macOS purged storage. Hidden-window trials saved 30.13 s and 30.07 s. Capture tests used only the test processes' own windows and sound, never the microphone.

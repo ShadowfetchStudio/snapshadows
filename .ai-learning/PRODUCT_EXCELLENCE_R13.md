@@ -1,5 +1,7 @@
 # SnapShadows · ShadowCode Product Excellence Score
 
+[Follow-up](CRUCIBLE_2026-12-17_R13.md) · All 18 scripted opens of a saved image passed. The median for 15 renamed-file opens was 157.1 ms including polling. Human first-use and returning trials remain pending.
+
 **Hypothesis** — How short is the path from capture to an edited, shareable result?
 
 Baseline dcc461d to build 17 on Apple silicon, macOS 27.2.1. [Round 13 evidence](CRUCIBLE_2026-12-17_R13.md).

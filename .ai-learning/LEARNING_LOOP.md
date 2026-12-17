@@ -1,5 +1,7 @@
 # SnapShadows continuous review
 
+**[Round 13 · Build 17 recording and Recent](CRUCIBLE_2026-12-17_R13.md)** · Repeat with independent moving video and sound while the capture service is under load. Track video progress separately from audio bytes. Verify access to Stop with keyboard and VoiceOver. Test clipboard-only behavior without replacing a personal clipboard.
+
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · Dismiss a saved preview, rename the file and time retrieval from Recent. Test a clipboard-only capture separately.
 
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). Run a complete 30-minute audio recording once the startup disk has more free space, and repeat it with the microphone on a dedicated device. Record another application's sound only with the owner's consent. Then measure 30 fps cadence again with someone active at the Mac.

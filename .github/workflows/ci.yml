@@ -34,6 +34,8 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Type-check the popover and Recent probe without UI input
+        run: swiftc -typecheck scripts/check-popover.swift
       - name: Compile the screen and audio endurance harness without capture
         run: MODE=build ./scripts/endurance-recording.sh "$RUNNER_TEMP/snap-endurance"
 

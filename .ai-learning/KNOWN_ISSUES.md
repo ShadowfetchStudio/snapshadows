@@ -1,6 +1,8 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
-**Round 13 · build 17** · An audio writer that reports no progress for 12 seconds raises a warning. Increasing byte counts can mask frozen video and batched reports may cause false alarms. The warning clears on progress and does not stop capture. Microphone and other applications, manual clicks, spoken feedback and the 30-minute sound test remain unverified.
+**[Round 13 · Build 17 recording and Recent](CRUCIBLE_2026-12-17_R13.md)** · One successful run cannot exclude intermittent freezes. The harness used its own window and tone. It did not test microphone input, other apps, steady 30 fps or recovery from a real capture service stall. Increasing audio bytes can hide a frozen picture. Physical menu clicks and spoken VoiceOver remain open.
+
+**Round 13 · build 17** · An audio writer that reports no progress for 12 seconds raises a warning. Increasing byte counts can mask frozen video and batched reports may cause false alarms. The warning clears on progress and does not stop capture. The follow-up above covers the 30-minute test tone. Microphone input, other applications, manual clicks and spoken feedback remain unverified.
 
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). macOS still ends recordings under startup-disk pressure, and the app can now only warn. Audio recordings have no stall check or reconnect. Synchronization was measured over at most 374 s with one tone source. The microphone, other applications' sound, VoiceOver and physical menu clicks remain open.
 

@@ -9,7 +9,8 @@ func fail(_ reason: String) -> Never {
 }
 
 let checkEscape = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--escape"
-guard CommandLine.arguments.count == 2 || checkEscape, let pid = Int32(CommandLine.arguments[1]),
+let checkRecent = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--recent"
+guard CommandLine.arguments.count == 2 || checkEscape || checkRecent, let pid = Int32(CommandLine.arguments[1]),
       let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
       identifier.hasPrefix("studio.shadowfetch.crucible.snapshadows."),
       AXIsProcessTrusted() else { fail("Provide an isolated SnapShadows QA PID and Accessibility access.") }
@@ -34,6 +35,74 @@ guard !visible(),
       AXUIElementCopyAttributeValue(menu as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
       let buttons = children as? [AXUIElement], buttons.count == 1
 else { fail("Close the test app’s other windows and check the status item.") }
+
+// check-recent.sh creates this disposable app and a tagged copy of the repository sample.
+if checkRecent {
+    guard identifier == "studio.shadowfetch.crucible.snapshadows.recent.test",
+          let copy = NSRunningApplication(processIdentifier: pid)?.bundleURL,
+          copy.deletingLastPathComponent().standardizedFileURL == Bundle.main.executableURL?.deletingLastPathComponent().standardizedFileURL
+    else { fail("Use scripts/check-recent.sh to create the isolated test copy.") }
+    let directory = copy.deletingLastPathComponent().appendingPathComponent("Captures")
+    let original = directory.appendingPathComponent("First.png")
+    let renamed = directory.appendingPathComponent("Renamed.png")
+    let clock = ContinuousClock()
+
+    func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, key as CFString, &value)
+        return value
+    }
+
+    func findButton(_ element: AXUIElement, name: String, depth: Int = 0) -> AXUIElement? {
+        guard depth < 20 else { return nil }
+        if attribute(element, kAXRoleAttribute) as? String == "AXButton",
+           attribute(element, kAXDescriptionAttribute) as? String == "Open " + name
+            || attribute(element, kAXTitleAttribute) as? String == "Open " + name {
+            return element
+        }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            if let button = findButton(child, name: name, depth: depth + 1) { return button }
+        }
+        return nil
+    }
+
+    func waitFor(_ label: String, match: (AXUIElement) -> AXUIElement?) -> AXUIElement {
+        let deadline = clock.now + .seconds(3)
+        repeat {
+            for window in attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
+                if let item = match(window) { return item }
+            }
+            Thread.sleep(forTimeInterval: 0.03)
+        } while clock.now < deadline
+        fail("Missing " + label)
+    }
+
+    func press(_ element: AXUIElement) {
+        guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        else { fail("Press failed.") }
+    }
+
+    for trial in 0...5 {
+        let name = trial == 0 ? original.lastPathComponent : renamed.lastPathComponent
+        if trial == 1 { try FileManager.default.moveItem(at: original, to: renamed) }
+        let start = clock.now
+        press(buttons[0])
+        let item = waitFor("Recent button for " + name) { findButton($0, name: name) }
+        let listed = clock.now
+        press(item)
+        let preview = waitFor("preview of " + name) { window in
+            let title = attribute(window, kAXTitleAttribute) as? String
+            return title == name + " – " + directory.lastPathComponent ? window : nil
+        }
+        print("trial", trial, "listed", start.duration(to: listed), "preview", listed.duration(to: clock.now))
+        guard let close = attribute(preview, kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID()
+        else { fail("Preview has no close button.") }
+        press(close as! AXUIElement)
+        Thread.sleep(forTimeInterval: 0.4)
+        guard !visible() else { fail("Preview did not close.") }
+    }
+    exit(0)
+}
 
 // Retain the original sequence check even if one missed press shifts the
 // rest of the run. Report individual state changes separately for diagnosis.
