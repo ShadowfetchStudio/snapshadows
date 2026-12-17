@@ -1,5 +1,7 @@
 # Session handoff
 
+**Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). Silent recording now checks for a stalled capture service and preserves usable footage when callbacks stop. The menu panel ignores stale mouse and keyboard events from an earlier opening. Recovery cannot reconstruct lost frames. Sources that omit idle notifications could trigger a false stop. Real display changes, microphone and system audio, VoiceOver and physical menu clicks remain open.
+
 **Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). The gap warning now ignores a deliberate still pause. ScreenCaptureKit keeps reporting unchanged content while a window is still, and the silent recorder now counts those reports as proof that capture was running. A service stall without a disconnect can still lose motion, and nothing restarts the stream. A silent pause shorter than about one second between moving stretches is still reported. System audio, microphone capture, multiple physical screens, VoiceOver and real mouse interaction need further testing.
 
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). The menu uses a nonactivating panel with explicit outside-click and Escape handling. A failed silent reconnect stops at the last connection boundary instead of adding a frozen tail. A service stall without a disconnect can still lose motion. The warning can also flag intentional pauses. System audio, microphone capture, multiple physical screens, VoiceOver and real mouse interaction need further testing.

@@ -3,9 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 14** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Existing downloads are unchanged.
+**Source candidate · 0.3.1 build 15** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Existing downloads are unchanged.
 
-**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R10.md).
+**Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
@@ -140,4 +140,4 @@ Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 10 findings](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 11 findings](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

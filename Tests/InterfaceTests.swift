@@ -7,6 +7,16 @@ import XCTest
 /// this app's views, without any screen recording permissions or desktop pixels.
 /// Set `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to also write the PNGs to disk.
 final class InterfaceTests: XCTestCase {
+    func testPanelRejectsDelayedEventsAndRetiredMonitors() {
+        let first = PanelOpening(start: 1)
+        let second = PanelOpening(start: 2)
+        XCTAssertFalse(first.accepts(3, current: second))
+        XCTAssertFalse(second.accepts(1.99, current: second))
+        XCTAssertFalse(second.accepts(3, current: nil))
+        XCTAssertTrue(second.accepts(2.01, current: second))
+        XCTAssertTrue(second.accepts(0, current: second))
+    }
+
     @MainActor
     func testPanelClampsToBothEdgesOfSecondaryScreen() {
         let visible = NSRect(x: -1440, y: 120, width: 1440, height: 850)

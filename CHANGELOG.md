@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Silent recording now checks for a stalled capture service and preserves usable footage when callbacks stop. The menu panel ignores stale mouse and keyboard events from an earlier opening. [Round 11 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
+
 The gap warning now ignores a deliberate still pause. ScreenCaptureKit keeps reporting unchanged content while a window is still, and the silent recorder now counts those reports as proof that capture was running. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).
 
 The menu uses a nonactivating panel with explicit outside-click and Escape handling. A failed silent reconnect stops at the last connection boundary instead of adding a frozen tail. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).

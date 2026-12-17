@@ -1,5 +1,7 @@
 # Test history
 
+**Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). All 94 tests passed. All 100 rapid stops produced decodable movies with no partials. Separate connection replacement, stalled replacement and Stop during replacement tests produced readable movies. The static and six motion presets passed. Capture tests used only generated windows, without microphone or system audio.
+
 **Round 10 · 0.3.1 build 14** · [Review](CRUCIBLE_2026-12-17_R10.md). All 92 tests passed, including two stream-entry cadence tests and a pure cadence test for silence inside an idle pause. The new still-pause test failed on the unchanged code. The 19 recorder and coordinator tests passed under Thread Sanitizer with no reports. The Release build succeeded as build 14. A generated window with a 0.8-second still pause raised the gap warning in 6 of 6 unchanged-build trials and 0 of 6 fixed-build trials. Recording used generated test windows only, without audio.
 
 **Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). All 89 tests passed, including panel geometry on a secondary screen, cadence classification and a writer cutoff regression. Before the final cutoff adjustment, 100 real starts and stops saved 100 decodable clips with zero partial files. The slowest Stop took 1,025 ms. Recording used generated test windows only, without audio.

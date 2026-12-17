@@ -60,6 +60,16 @@ struct RecordingGate {
     }
 }
 
+enum CaptureSilence {
+    case wait, refresh, finish
+
+    static func action(age: Double, refreshed: Bool) -> Self {
+        guard age.isFinite else { return .wait }
+        if age >= 6 { return .finish }
+        return age >= 2 && !refreshed ? .refresh : .wait
+    }
+}
+
 /// One session per recording. Audio uses the system writer and silent video uses SilentMovieSink.
 /// Delegate calls reach a single main-actor session and never block a capture queue.
 @MainActor
@@ -69,6 +79,8 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     private var silent: SilentMovieSink?
     private var replacement: (() -> SCStream)?
     private var reconnecting = false
+    private var watchdog: Task<Void, Never>?
+    private var refresh: ((SCStream) -> Void)?
     private var gate = RecordingGate()
     private var continuation: CheckedContinuation<Void, Error>?
     private var timeout: Task<Void, Never>?
@@ -107,6 +119,11 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
                 failed: { [weak self] error in self?.interrupted(error) })
             try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: sink.queue)
             silent = sink
+            refresh = { active in
+                // Reconfigure the existing stream only. Never reopen a stopped
+                // source or ask the picker for a different selection.
+                active.updateConfiguration(config) { _ in }
+            }
             // Keep the original picker selection and geometry. Never broaden capture.
             replacement = { [weak self] in
                 SCStream(filter: target.filter, configuration: config, delegate: self)
@@ -123,6 +140,8 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             self.output = nil
             silent?.closePreservingMedia()
             silent = nil
+            watchdog?.cancel()
+            refresh = nil
             replacement = nil
         }
 
@@ -191,6 +210,29 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             return
         }
         timeout?.cancel()
+        if silent != nil {
+            watchdog = Task { @MainActor [weak self] in
+                var refreshed: CMTime?
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(500), clock: .suspending) } catch { return }
+                    guard let self, !self.gate.completed, !self.gate.stopRequested,
+                          let active = self.stream, let sink = self.silent else { return }
+                    guard !self.reconnecting, let last = sink.heartbeat(for: active) else { continue }
+                    let age = (CMClockGetTime(CMClockGetHostTimeClock()) - last).seconds
+                    switch CaptureSilence.action(age: age, refreshed: refreshed == last) {
+                    case .wait: continue
+                    case .finish:
+                        sink.disconnected(ObjectIdentifier(active), at: last)
+                        self.onFinalizing?("Capture stopped sending frames. Check the saved portion and start a new recording.")
+                        self.stop()
+                        return
+                    case .refresh:
+                        refreshed = last
+                        self.refresh?(active)
+                    }
+                }
+            }
+        }
         onStarted?()
     }
 
@@ -373,7 +415,11 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
     private var disconnectedSource: ObjectIdentifier?
     private var disconnectedAt: CMTime?
     private var cadence = FrameCadence()
+    private var lastActivity: CMTime?
     private var source: ObjectIdentifier?
+    func heartbeat(for stream: SCStream) -> CMTime? {
+        lock.withLock { source == ObjectIdentifier(stream) ? lastActivity : nil }
+    }
     var possibleGap: Bool { lock.withLock { cadence.possibleGap } }
     func receivedFrame(from stream: SCStream) -> Bool {
         lock.withLock { source == ObjectIdentifier(stream) }
@@ -432,7 +478,10 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
         dispatchPrecondition(condition: .onQueue(queue))
         guard !closing, disconnectedSource != streamID, pts.isNumeric, let first else { return }
         let elapsed = (pts - first).seconds
-        lock.withLock { cadence.idle(elapsed) }
+        lock.withLock {
+            if source == streamID { lastActivity = CMClockGetTime(CMClockGetHostTimeClock()) }
+            cadence.idle(elapsed)
+        }
     }
 
     // Called only on the stream output queue.
@@ -457,6 +506,7 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
         let elapsed = (pts - first).seconds
         let reported = lock.withLock {
             source = streamID
+            lastActivity = CMClockGetTime(CMClockGetHostTimeClock())
             cadence.accept(elapsed)
             return progress.elapsed
         }

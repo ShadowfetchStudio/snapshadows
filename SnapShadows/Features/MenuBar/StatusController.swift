@@ -8,6 +8,7 @@ final class StatusController: NSObject {
                                 styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
     private let hosting: NSHostingController<CapturePopover>
+    private var opening: PanelOpening?
     private var outsideClick: Any?
     private var localClick: Any?
     private let countdown = Countdown()
@@ -36,16 +37,20 @@ final class StatusController: NSObject {
     func show() {
         model.refresh()
         guard positionPanel() else { return }
-        panel.makeKeyAndOrderFront(nil)
         removeClickHandlers()
+        let session = PanelOpening(start: ProcessInfo.processInfo.systemUptime)
+        opening = session
+        panel.makeKeyAndOrderFront(nil)
         // The panel stays open through activation changes. Ignore global event
         // details and listen only for outside mouse presses while it is visible.
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        outsideClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
-            self?.dismiss()
+        outsideClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] event in
+            guard let self, session.accepts(event.timestamp, current: self.opening) else { return }
+            self.dismiss()
         }
         localClick = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown)) { [weak self] event in
-            guard let self, let panel = self.hosting.view.window else { return event }
+            guard let self, session.accepts(event.timestamp, current: self.opening),
+                  let panel = self.hosting.view.window else { return event }
             if event.type == .keyDown {
                 if event.keyCode == 53 && event.window === panel {
                     if self.model.capture.phase.isCancellable { self.model.capture.cancel() }
@@ -77,6 +82,7 @@ final class StatusController: NSObject {
     }
 
     private func removeClickHandlers() {
+        opening = nil
         if let outsideClick { NSEvent.removeMonitor(outsideClick) }
         if let localClick { NSEvent.removeMonitor(localClick) }
         outsideClick = nil
@@ -176,5 +182,17 @@ final class StatusController: NSObject {
             .withSymbolConfiguration(config)
         image?.isTemplate = true
         return image
+    }
+}
+
+
+/// The press that opened the panel can be delivered late. Never let a
+/// callback from an earlier opening dismiss a newly shown panel.
+final class PanelOpening {
+    private let start: TimeInterval
+    init(start: TimeInterval) { self.start = start }
+
+    func accepts(_ timestamp: TimeInterval, current: PanelOpening?) -> Bool {
+        self === current && (timestamp == 0 || timestamp >= start)
     }
 }

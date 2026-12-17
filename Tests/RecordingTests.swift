@@ -4,6 +4,15 @@ import ScreenCaptureKit
 @testable import SnapShadows
 
 final class RecordingTests: XCTestCase {
+    func testServiceSilenceRefreshesOnlyOnceBeforePreservingFootage() {
+        XCTAssertEqual(CaptureSilence.action(age: .nan, refreshed: false), .wait)
+        XCTAssertEqual(CaptureSilence.action(age: 1.99, refreshed: false), .wait)
+        XCTAssertEqual(CaptureSilence.action(age: 2, refreshed: false), .refresh)
+        XCTAssertEqual(CaptureSilence.action(age: 5.9, refreshed: true), .wait)
+        XCTAssertEqual(CaptureSilence.action(age: 6, refreshed: true), .finish)
+        XCTAssertEqual(CaptureSilence.action(age: 9, refreshed: false), .finish)
+    }
+
     func testCadenceRequiresMotionOnBothSidesOfAPause() {
         var cadence = FrameCadence()
         for i in 0...8 { cadence.accept(Double(i) / 30) }
