@@ -34,18 +34,33 @@ guard !visible(),
       let buttons = children as? [AXUIElement], buttons.count == 1
 else { fail("Close the test app’s other windows and check the status item.") }
 
+// Retain the original sequence check even if one missed press shifts the
+// rest of the run. Report individual state changes separately for diagnosis.
 var misses = 0
+var unchanged = 0
+var betweenPresses = 0
+var previous = false
 for index in 0..<40 {
+    let before = visible()
+    if before != previous { betweenPresses += 1 }
     guard AXUIElementPerformAction(buttons[0], kAXPressAction as CFString) == .success else {
         fail("Status item stopped responding.")
     }
     Thread.sleep(forTimeInterval: 0.42)
     let observed = visible()
+    if before == observed {
+        unchanged += 1
+        let active = NSRunningApplication(processIdentifier: pid)?.isActive == true
+        print("Press \(index + 1) did not change visibility, active=\(active)")
+    }
+    previous = observed
     let expected = index.isMultiple(of: 2)
     if observed != expected {
         misses += 1
         print("Press \(index + 1) expected visible=\(expected), observed visible=\(observed)")
     }
 }
+print("Unchanged presses \(unchanged), changes between presses \(betweenPresses)")
 guard misses == 0 else { fail("Unexpected visibility after \(misses) of 40 presses.") }
+guard unchanged == 0, betweenPresses == 0 else { fail("Popover changed outside a requested transition.") }
 print("All 40 popover visibility checks passed.")

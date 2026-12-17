@@ -1,5 +1,7 @@
 # Project profile: SnapShadows
 
+**Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds.
+
 **Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning.
 
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). The capture probe now checks the longest frame interval as well as the number of frames.

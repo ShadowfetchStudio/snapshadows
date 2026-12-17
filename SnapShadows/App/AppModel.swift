@@ -32,6 +32,15 @@ final class AppModel {
     var unfinished: [URL] = []
     /// The newest finished captures in the save folder, newest first.
     var recent: [URL] = []
+    var startupFreeBytes: Int64?
+
+    // A local advisory based on interrupted test runs, not an OS minimum.
+    // The recording destination may be a completely different volume.
+    var recordingStorageWarning: String? {
+        guard mode == .recording, let bytes = startupFreeBytes, bytes >= 0, bytes < 12 << 30 else { return nil }
+        let amount = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)
+        return "Startup disk: \(amount) free. Free up space before a long recording, even when saving externally."
+    }
     @ObservationIgnored private var scannedFolder: URL?
     @ObservationIgnored private var scan: Task<Void, Never>?
 
@@ -66,13 +75,18 @@ final class AppModel {
                 do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
             }
             guard !Task.isCancelled else { return }
-            let worker = Task.detached(priority: .utility) { MediaStore.history(in: folder) }
-            let (found, latest) = await withTaskCancellationHandler {
+            let worker = Task.detached(priority: .utility) {
+                let system = try? FileManager.default.attributesOfFileSystem(forPath: "/")
+                let free = (system?[.systemFreeSize] as? NSNumber)?.int64Value
+                return (MediaStore.history(in: folder), free)
+            }
+            let ((found, latest), free) = await withTaskCancellationHandler {
                 await worker.value
             } onCancel: {
                 worker.cancel()
             }
             guard let self, !Task.isCancelled, self.capture.isIdle, self.preferences.folder == folder else { return }
+            self.startupFreeBytes = free
             if self.unfinished != found { self.unfinished = found }
             if self.recent != latest { self.recent = latest }
         }

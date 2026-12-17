@@ -1,5 +1,7 @@
 # Verification
 
+[Round 7](../.ai-learning/CRUCIBLE_2026-12-17_R7.md) · Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds. Long recording and intermittent menu visibility remain blocked. The advisory cannot prevent a system storage interruption.
+
 **Round 6 popover follow-up** · In six fresh launches of an isolated build 10 test copy, the popover missed 19, 0, 0, 0, 0, 0 expected states respectively in sets of 40 presses. The probe checks window geometry 420 ms after each Accessibility press. A missed toggle can shift subsequent expectations. The count measures mismatched states, not independent defects. The cause is unresolved. The probe now prints the press number and the expected and observed states on each mismatch.
 
 [Round 6](../.ai-learning/CRUCIBLE_2026-12-17_R6.md) · All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning. Long capture remains blocked. macOS may interrupt recording even when the chosen destination has ample space.

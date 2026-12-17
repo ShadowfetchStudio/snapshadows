@@ -1,5 +1,7 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
+**Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Long recording and intermittent menu visibility remain blocked. The advisory cannot prevent a system storage interruption.
+
 **Round 6 popover follow-up** · In six fresh launches of an isolated build 10 test copy, the popover missed 19, 0, 0, 0, 0, 0 expected states respectively in sets of 40 presses. The probe checks window geometry 420 ms after each Accessibility press. A missed toggle can shift subsequent expectations. The count measures mismatched states, not independent defects. The cause is unresolved. The probe now prints the press number and the expected and observed states on each mismatch.
 
 **Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Long capture remains blocked. macOS may interrupt recording even when the chosen destination has ample space.

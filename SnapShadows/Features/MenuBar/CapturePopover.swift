@@ -84,6 +84,15 @@ struct CapturePopover: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, 10)
 
+            if let warning = model.recordingStorageWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+
             if !model.permissions.screenAllowed {
                 ScreenAccessCard(permissions: model.permissions)
                     .padding(.horizontal, 16)

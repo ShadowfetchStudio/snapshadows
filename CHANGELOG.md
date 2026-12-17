@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds. [Round 7 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R7.md).
+
 Repeated popover checks exposed intermittent visibility mismatches. The probe now identifies individual failing presses.
 
 All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning. [Round 6 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R6.md).

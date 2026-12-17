@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Five short recording presets had maximum intervals below 39 ms. The interrupted 1080p30 run had a 78.4 ms maximum source draw gap, zero occluded draws and a 101.7 ms maximum video gap. The first six popover launches missed 0, 0, 0, 26, 0 and 5 expected states respectively. A second series of 240 presses recorded 17 sequence mismatches, 13 unchanged presses and 0 transitions between presses. All 13 unchanged presses occurred while the app reported inactive at sampling time. This association needs a controlled focus test. The probe now reports these separately while retaining the original failing check.
+
 **Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Peak draw gaps in the three long attempts were 22.6, 20.7 and 21.5 ms with no occluded draws. The corresponding video gaps were 43.3, 66.7 and 40.0 ms. All 15 short preset trials stayed below 69 ms. The rapid-stop harness saved 100 of 100 recordings, left no staging files and took at most 171 ms to finish a stop. Footprint rose from 36.7 to 43.1 MiB. The isolated menu exposed one named control. A single app process scan reported zero leaks.
 
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.

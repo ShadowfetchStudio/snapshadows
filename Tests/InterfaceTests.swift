@@ -14,6 +14,25 @@ final class InterfaceTests: XCTestCase {
     ]
 
     @MainActor
+    func testStorageAdvisoryOnlyForRecordingWithLowKnownCapacity() async throws {
+        let model = AppModel(defaults: MemoryPreferences())
+        model.mode = .recording
+        XCTAssertNil(model.recordingStorageWarning)
+        model.startupFreeBytes = 12 << 30
+        XCTAssertNil(model.recordingStorageWarning)
+        model.startupFreeBytes = 10 << 30
+        XCTAssertTrue(model.recordingStorageWarning?.contains("Startup disk") == true)
+        for (suffix, appearance, theme) in Self.themes {
+            let size = try await render(CapturePopover(model: model), appearance: appearance, theme: theme,
+                                        name: "recording-storage-\(suffix).png")
+            XCTAssertEqual(size.width, 358, accuracy: 1)
+            XCTAssertLessThan(size.height, 720)
+        }
+        model.mode = .screenshot
+        XCTAssertNil(model.recordingStorageWarning)
+    }
+
+    @MainActor
     func testMenuAndSettingsInAllAppearances() async throws {
         let folder = try TestFolder.make()
         defer { try? FileManager.default.removeItem(at: folder) }
