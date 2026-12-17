@@ -1,5 +1,7 @@
 # Learnings
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 - `Task.sleep(for:)` uses `ContinuousClock`, which keeps counting through system sleep. Watchdogs that should measure awake work time must pass `clock: .suspending`. (Cycle 1)
 - `SCRecordingOutput` on this Mac produces nominal 25–29 fps for a 30 fps cap with a constantly animating source; frame delivery is variable-rate. Verify timestamps with `-fps_mode passthrough -enc_time_base demux` or the null muxer can collapse distinct timestamps.
 - The live probe (`scripts/check-capture.sh`) needs a logged-in GUI session and screen-recording permission for the terminal host; it does not touch user windows or audio.

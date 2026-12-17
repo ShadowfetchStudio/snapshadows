@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.
+
 The window probe now decodes every recording and flags sparse motion even when file duration looks correct. The intermittent frame delivery issue remains open.
 
 Removed the popover transition animation so rapid presses reliably reopen the controls. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).

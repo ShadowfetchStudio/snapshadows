@@ -1,5 +1,7 @@
 # Session handoff
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 Removed the popover transition animation so rapid presses reliably reopen the controls. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
 
 **SnapShadows 0.3.1 build 10 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.

@@ -1,5 +1,7 @@
 # Improvement backlog (prioritized, 2026-12-15)
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 1. Owner: one hands-on pass of the 0.2 flows (floating preview, clipboard-only Save, Trash, Open Recent, permission card on a fresh account, status item colors). Record results in TEST_HISTORY.
 2. Owner: Developer ID certificate for notarized distribution; then a versioned release script (zip + SHA-256) next to install.sh.
 3. Measure a 30–120 min 1080p recording: memory, CPU, energy, finalization time vs the new size-based watchdog.

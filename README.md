@@ -137,3 +137,7 @@ Run `./scripts/test.sh` for XCTest. GitHub Actions (`.github/workflows/ci.yml`) 
 Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist](docs/VERIFICATION.md), and [original product brief](docs/brief/README.md). The roadmap includes future work such as annotation and trimming. These tools, pause and replay are outside this preview.
 
 **License** — [MIT](LICENSE).
+
+## Continuous quality review
+
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 4 findings](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
