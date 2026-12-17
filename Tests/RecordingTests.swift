@@ -4,6 +4,18 @@ import ScreenCaptureKit
 @testable import SnapShadows
 
 final class RecordingTests: XCTestCase {
+    func testCadenceRequiresMotionOnBothSidesOfAPause() {
+        var cadence = FrameCadence()
+        for i in 0...8 { cadence.accept(Double(i) / 30) }
+        for time in [Double.nan, 0, 0.1, 3, 3.01] { cadence.accept(time) }
+        XCTAssertFalse(cadence.possibleGap)
+        for i in 1...8 { cadence.accept(3 + Double(i) / 30) }
+        XCTAssertTrue(cadence.possibleGap)
+        var still = FrameCadence()
+        for time in [0.0, 1, 5, 12, 13, 13.01, 13.02, 13.03, 13.04, 13.05] { still.accept(time) }
+        XCTAssertFalse(still.possibleGap)
+    }
+
     @MainActor
     func testSilentWriterWithoutAFrameNeverReportsSuccess() async throws {
         let folder = try TestFolder.make()
@@ -28,6 +40,18 @@ final class RecordingTests: XCTestCase {
         let size = PixelSize(width: 320, height: 240)
         let sink = try SilentMovieSink(url: url, size: size, fps: 30, started: {},
                                        failed: { error in XCTFail(error.localizedDescription) })
+        try appendFixture(to: sink)
+        sink.closePreservingMedia()
+        sink.closePreservingMedia()
+        sink.queue.sync {}
+        for _ in 0..<100 {
+            if (try? await MovieInspector.inspect(url, expected: size, expectsAudio: false)) != nil { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed-out frames must remain decodable for recovery")
+    }
+
+    private func appendFixture(to sink: SilentMovieSink) throws {
         try sink.queue.sync {
             var buffer: CVPixelBuffer?
             let created = CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_32BGRA, nil, &buffer)
@@ -50,14 +74,24 @@ final class RecordingTests: XCTestCase {
             sink.appendFrame(frame)
             sink.appendFrame(frame) // A duplicate timestamp must not poison the writer.
         }
-        sink.closePreservingMedia()
-        sink.closePreservingMedia()
-        sink.queue.sync {}
-        for _ in 0..<100 {
-            if (try? await MovieInspector.inspect(url, expected: size, expectsAudio: false)) != nil { return }
-            try await Task.sleep(for: .milliseconds(50))
+    }
+
+    @MainActor
+    func testDisconnectDoesNotExtendStillFrameThroughFailedRestart() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("interrupted.mov")
+        let size = PixelSize(width: 320, height: 240)
+        let sink = try SilentMovieSink(url: url, size: size, fps: 30, started: {},
+                                       failed: { error in XCTFail(error.localizedDescription) })
+        try appendFixture(to: sink)
+        sink.disconnected(ObjectIdentifier(sink), at: CMTime(value: 2, timescale: 1))
+        let result = await withCheckedContinuation { continuation in
+            sink.finish { continuation.resume(returning: $0) }
         }
-        XCTFail("Timed-out frames must remain decodable for recovery")
+        try result.get()
+        let movie = try await MovieInspector.inspect(url, expected: size, expectsAudio: false)
+        XCTAssertEqual(movie.duration, 2, accuracy: 0.05)
     }
 
     func testOnlyOneReconnectForAnActiveConnectionInterruption() {

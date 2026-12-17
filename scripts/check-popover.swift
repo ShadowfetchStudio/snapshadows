@@ -1,4 +1,4 @@
-// Run with swift scripts/check-popover.swift PID for an isolated, idle QA copy.
+// Run with swift scripts/check-popover.swift PID [--escape] for an isolated, idle QA copy.
 // Uses Accessibility and window geometry only. No screen pixels are captured.
 import AppKit
 import ApplicationServices
@@ -8,7 +8,8 @@ func fail(_ reason: String) -> Never {
     exit(1)
 }
 
-guard CommandLine.arguments.count == 2, let pid = Int32(CommandLine.arguments[1]),
+let checkEscape = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--escape"
+guard CommandLine.arguments.count == 2 || checkEscape, let pid = Int32(CommandLine.arguments[1]),
       let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
       identifier.hasPrefix("studio.shadowfetch.crucible.snapshadows."),
       AXIsProcessTrusted() else { fail("Provide an isolated SnapShadows QA PID and Accessibility access.") }
@@ -64,3 +65,23 @@ print("Unchanged presses \(unchanged), changes between presses \(betweenPresses)
 guard misses == 0 else { fail("Unexpected visibility after \(misses) of 40 presses.") }
 guard unchanged == 0, betweenPresses == 0 else { fail("Popover changed outside a requested transition.") }
 print("All 40 popover visibility checks passed.")
+
+if checkEscape {
+    guard identifier.hasSuffix(".test") else { fail("Escape requires the isolated .test application.") }
+    for index in 1...12 {
+        guard AXUIElementPerformAction(buttons[0], kAXPressAction as CFString) == .success else {
+            fail("Cannot open panel for Escape trial.")
+        }
+        Thread.sleep(forTimeInterval: 0.35)
+        guard visible() else { fail("Panel did not stay open in trial \(index).") }
+        for down in [true, false] {
+            guard NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == identifier,
+                  let event = CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)
+            else { fail("Test application or key event unavailable.") }
+            event.postToPid(pid)
+        }
+        Thread.sleep(forTimeInterval: 0.35)
+        guard !visible() else { fail("Escape failed in trial \(index).") }
+    }
+    print("All 12 Escape checks passed.")
+}

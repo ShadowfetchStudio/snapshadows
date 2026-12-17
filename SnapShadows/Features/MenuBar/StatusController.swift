@@ -4,8 +4,12 @@ import SwiftUI
 final class StatusController: NSObject {
     private let model: AppModel
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
+    private let panel = NSPanel(contentRect: .zero,
+                                styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
     private let hosting: NSHostingController<CapturePopover>
+    private var outsideClick: Any?
+    private var localClick: Any?
     private let countdown = Countdown()
     private var confirmation: Task<Void, Never>?
 
@@ -17,27 +21,72 @@ final class StatusController: NSObject {
         item.button?.action = #selector(toggle(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        popover.contentViewController = hosting
-        popover.behavior = .transient
-        // An animated close can still report isShown on the next menu bar press.
-        // Keep the status button responsive to rapid open / close / reopen.
-        popover.animates = false
+        panel.title = "SnapShadows"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.animationBehavior = .none
+        panel.contentViewController = hosting
         update()
     }
 
     func show() {
-        guard let button = item.button else { return }
         model.refresh()
-        NSApp.activate()
-        popover.contentSize = hosting.view.fittingSize
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        guard positionPanel() else { return }
+        panel.makeKeyAndOrderFront(nil)
+        removeClickHandlers()
+        // The panel stays open through activation changes. Ignore global event
+        // details and listen only for outside mouse presses while it is visible.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        outsideClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+            self?.dismiss()
+        }
+        localClick = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown)) { [weak self] event in
+            guard let self, let panel = self.hosting.view.window else { return event }
+            if event.type == .keyDown {
+                if event.keyCode == 53 && event.window === panel {
+                    if self.model.capture.phase.isCancellable { self.model.capture.cancel() }
+                    else { self.dismiss() }
+                    return nil
+                }
+            } else if event.window !== panel, event.window !== self.item.button?.window,
+                      event.window?.parent !== panel {
+                self.dismiss()
+            }
+            return event
+        }
+    }
+
+    @discardableResult
+    private func positionPanel() -> Bool {
+        guard let button = item.button, let window = button.window, let screen = window.screen else { return false }
+        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let size = hosting.view.fittingSize
+        panel.setFrame(Self.panelFrame(anchor: anchor, size: size, visible: screen.visibleFrame), display: true)
+        return true
+    }
+
+    static func panelFrame(anchor: NSRect, size: NSSize, visible: NSRect) -> NSRect {
+        let bounds = visible.insetBy(dx: 6, dy: 6)
+        let x = min(max(bounds.minX, anchor.midX - size.width / 2), bounds.maxX - size.width)
+        let top = min(bounds.maxY, anchor.minY - 6)
+        return NSRect(x: x, y: max(bounds.minY, top - size.height), width: size.width, height: size.height)
+    }
+
+    private func removeClickHandlers() {
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        if let localClick { NSEvent.removeMonitor(localClick) }
+        outsideClick = nil
+        localClick = nil
     }
 
     @objc private func toggle(_ sender: NSStatusBarButton) {
         if NSApp.currentEvent?.type == .rightMouseUp, model.capture.canStop {
             model.capture.stop()
-        } else if popover.isShown {
+        } else if panel.isVisible {
             dismiss()
         } else {
             show()
@@ -45,7 +94,8 @@ final class StatusController: NSObject {
     }
 
     func dismiss() {
-        if popover.isShown { popover.performClose(nil) }
+        removeClickHandlers()
+        panel.orderOut(nil)
     }
 
     func hideCaptureUI() {
@@ -88,7 +138,7 @@ final class StatusController: NSObject {
         }
         button.toolTip = tooltip
         button.setAccessibilityLabel(tooltip)
-        if popover.isShown { popover.contentSize = hosting.view.fittingSize }
+        if panel.isVisible { positionPanel() }
     }
 
     func confirm(_ title: String) { feedback(title, symbol: "checkmark.circle.fill") }

@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). Two simultaneous ten-minute generated 1080p30 captures had callback gaps of 3.411 and 3.119 seconds with zero writer rejections at the gaps. The standard setting used 15.88 CPU seconds and the uncapped experiment used 22.79. Both movies decoded fully but still showed 3.282 and 3.100 second gaps. Retain the standard setting. Six short moving trials passed, including 868 frames over 30 seconds with a 46.7 ms maximum interval. The nominal 60 fps trial reached 54.62 fps.
+
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). The five short motion presets passed. On the first 30-minute run AVFoundation and FFmpeg decoded 48,985 frames. Duration was 1,800.038 seconds. The motion check failed with 46 gaps over half a second and a 4.177-second maximum. The source itself paused for 2.079 seconds and 21,922 draws were occluded.
 
 After reconnect support the 1080p30 texture run showed 47283 frames over 1800.428 s, 76 gaps over 0.5 s and a maximum interval of 4.205 s. At 26.26 fps the second long recording had one repeated visual counter and no unreadable counters. Startup took 339 ms and finalization with verification took 104 ms. The final footprint was 46.5 MiB. After the timeout cleanup change the five-minute verification showed 8779 frames over 302.052 s, 0 gaps over 0.5 s and a maximum interval of 0.05 s. Each run used generated windows only. Frame times increased in the independent decode.

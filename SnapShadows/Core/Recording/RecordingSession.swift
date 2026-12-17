@@ -226,6 +226,8 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
         }
         if gate.reconnected {
             onFinalizing?("The capture connection was interrupted. Check the recording for a gap.")
+        } else if silent?.possibleGap == true {
+            onFinalizing?("Frames paused between bursts of activity. Check the saved recording for a gap.")
         } else {
             onFinalizing?(nil)
         }
@@ -252,6 +254,7 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
             if reconnecting { finishDisconnected(error) } else { interrupted(error) }
             return
         }
+        silent.disconnected(id)
         self.replacement = nil
         reconnecting = true
         let next = replacement()
@@ -277,6 +280,15 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
                 if self.gate.stopRequested {
                     self.armTimeout(seconds: Self.finalizeTimeout(bytes: self.status.bytes))
                     self.stopStream()
+                } else {
+                    // A successful restart callback does not guarantee a usable frame.
+                    // Bound a stalled replacement without discarding the earlier take.
+                    self.timeout = Task { @MainActor [weak self] in
+                        do { try await Task.sleep(for: .seconds(8), clock: .suspending) } catch { return }
+                        guard let self, !self.gate.completed, !self.gate.stopRequested,
+                              let active = self.stream, self.silent?.receivedFrame(from: active) == false else { return }
+                        self.interrupted(CaptureIssue.timeout)
+                    }
                 }
             }
         }
@@ -298,6 +310,30 @@ final class DirectRecorder: NSObject, RecordingSession, SCStreamDelegate, SCReco
     }
 }
 
+/// Sparse frames are normal on a static screen. Flag a possible pause only
+/// when sustained activity brackets it, using timestamps the writer accepted.
+struct FrameCadence {
+    private var previous: Double?
+    private var streak = 0
+    private var pending = false
+    private(set) var possibleGap = false
+
+    mutating func accept(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        guard let previous else { self.previous = seconds; return }
+        let delta = seconds - previous
+        guard delta > 0 else { return }
+        self.previous = seconds
+        if delta > 0.1 {
+            pending = streak >= 5 && delta >= 0.5
+            streak = 0
+        } else {
+            streak = min(5, streak + 1)
+            if pending && streak == 5 { possibleGap = true }
+        }
+    }
+}
+
 /// Silent capture writes directly to the staged MOV. The sample queue owns the writer,
 /// its input and timestamps. Only a small progress snapshot crosses to the main actor.
 final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
@@ -315,6 +351,14 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
     private var finishing = false
     private let lock = NSLock()
     private var progress = RecordingStatus()
+    private var disconnectedSource: ObjectIdentifier?
+    private var disconnectedAt: CMTime?
+    private var cadence = FrameCadence()
+    private var source: ObjectIdentifier?
+    var possibleGap: Bool { lock.withLock { cadence.possibleGap } }
+    func receivedFrame(from stream: SCStream) -> Bool {
+        lock.withLock { source == ObjectIdentifier(stream) }
+    }
     private var clockStart: TimeInterval?
     var status: RecordingStatus {
         lock.withLock {
@@ -353,19 +397,20 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
-        appendFrame(sample)
+        appendFrame(sample, from: ObjectIdentifier(stream))
     }
 
     // Called only on the stream output queue.
-    func appendFrame(_ sample: CMSampleBuffer) {
+    func appendFrame(_ sample: CMSampleBuffer, from streamID: ObjectIdentifier? = nil) {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard !closing else { return }
+        guard !closing, disconnectedSource == nil || disconnectedSource != streamID else { return }
         let pts = sample.presentationTimeStamp
         guard pts.isNumeric, last.map({ pts > $0 }) ?? true else { return }
         guard writer.status == .writing else { fail(); return }
         guard input.isReadyForMoreMediaData else { return }
         if first == nil { writer.startSession(atSourceTime: pts) }
         guard input.append(sample) else { fail(); return }
+        disconnectedAt = nil
         last = pts
         latestImage = sample
         if first == nil {
@@ -375,7 +420,12 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
         }
         guard let first else { return }
         let elapsed = (pts - first).seconds
-        if elapsed - lock.withLock({ progress.elapsed }) >= 0.5 {
+        let reported = lock.withLock {
+            source = streamID
+            cadence.accept(elapsed)
+            return progress.elapsed
+        }
+        if elapsed - reported >= 0.5 {
             var current = url
             current.removeAllCachedResourceValues()
             let bytes = (try? current.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -389,9 +439,19 @@ final class SilentMovieSink: NSObject, SCStreamOutput, @unchecked Sendable {
         Task { @MainActor [failed] in failed(error) }
     }
 
-    func finish(_ done: @escaping @MainActor @Sendable (Result<Void, Error>) -> Void) {
-        let stopTime = CMClockGetTime(CMClockGetHostTimeClock())
+    // A still screen is valid footage. Time spent waiting for a failed
+    // replacement stream is not. Only a newly written frame clears the cutoff.
+    func disconnected(_ id: ObjectIdentifier, at time: CMTime = CMClockGetTime(CMClockGetHostTimeClock())) {
         queue.async { [self] in
+            disconnectedSource = id
+            disconnectedAt = time
+        }
+    }
+
+    func finish(_ done: @escaping @MainActor @Sendable (Result<Void, Error>) -> Void) {
+        let requested = CMClockGetTime(CMClockGetHostTimeClock())
+        queue.async { [self] in
+            let stopTime = disconnectedAt ?? requested
             closing = true
             guard !finishing, let last, writer.status == .writing else {
                 let error = writer.error ?? CaptureIssue.movieNotWritten

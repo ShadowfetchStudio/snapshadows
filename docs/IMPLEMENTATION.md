@@ -1,5 +1,11 @@
 # Implementation notes
 
+## Menu and recording recovery in build 13
+
+A nonactivating AppKit panel follows the status item on its own screen. While visible it listens for outside mouse presses to dismiss. No outside keystrokes or click details are recorded. Local Escape cancels a cancellable operation or closes the panel. The status item still supports right-click Stop.
+
+After a silent capture connection interruption, the recorder permits one restart for the same target. A successful restart must deliver a written frame within eight seconds. On failure the movie ends at the disconnect, preserving still footage before it. A pause between sustained bursts of frames can also prompt a review warning. This heuristic cannot distinguish a deliberately paused animation from missing frames. Audio recordings use a separate system writer.
+
 ## Capture ownership
 
 [AppDelegate](../SnapShadows/App/AppDelegate.swift) owns the accessory app, status item, settings, and preview windows. SwiftUI presents native controls through AppKit hosts. The **SP** monogram distinguishes SnapShadows from the other Shadow series apps. The app icon uses a matching metallic monitor and the status item uses an original monochrome SP template.

@@ -1,5 +1,7 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
+**Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). A service stall without a disconnect can still lose motion. The warning can also flag intentional pauses. System audio, microphone capture, multiple physical screens, VoiceOver and real mouse interaction need further testing.
+
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). Long moving windows can still show multi-second freezes. Audio uses the original system recorder and still needs low-storage, mic and synchronization tests. Whole-display, picker, sleep and permission changes need dedicated trials.
 
 **Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Long recording and intermittent menu visibility remain blocked. The advisory cannot prevent a system storage interruption.

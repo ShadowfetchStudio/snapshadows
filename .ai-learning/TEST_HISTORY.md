@@ -1,5 +1,7 @@
 # Test history
 
+**Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). All 89 tests passed, including panel geometry on a secondary screen, cadence classification and a writer cutoff regression. Before the final cutoff adjustment, 100 real starts and stops saved 100 decodable clips with zero partial files. The slowest Stop took 1,025 ms. Recording used generated test windows only, without audio.
+
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). The final XCTest suite passed 86 tests. All 14 recorder and coordinator tests also passed under Thread Sanitizer. Two separate 100-cycle rapid-stop runs each published 100 movies without leftover partials. In the second run all 2,802 frames decoded and the longest stop took 219 ms. The rapid-stop trials preceded the reconnect and timeout changes. A duplicate timestamp and repeated cleanup are covered in the final test suite. No microphone, system audio or other application content was recorded.
 
 **Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). All 83 tests passed and the release build succeeded. The low-storage fixture rendered in light, dark and both high-contrast styles. Inspection of the light and dark high-contrast samples found the warning fully visible. Independent FFmpeg decode and packet timestamp checks passed for all six movies, covering 31,105 packets. Partial duration still fails the long test.

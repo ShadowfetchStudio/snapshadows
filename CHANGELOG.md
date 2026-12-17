@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The menu uses a nonactivating panel with explicit outside-click and Escape handling. A failed silent reconnect stops at the last connection boundary instead of adding a frozen tail. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).
+
 Silent recording now writes fragmented H.264 movies in the selected folder. The app preserves written frames after a timeout and can reconnect once to the same source after an interrupted connection. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
 
 Build 11 warns about low startup storage before recording. The long capture still stopped early after 1050.792 seconds. [Round 7 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R7.md).

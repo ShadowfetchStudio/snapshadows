@@ -7,6 +7,18 @@ import XCTest
 /// this app's views, without any screen recording permissions or desktop pixels.
 /// Set `TEST_RUNNER_SNAP_RENDER_DIR=/some/folder` to also write the PNGs to disk.
 final class InterfaceTests: XCTestCase {
+    @MainActor
+    func testPanelClampsToBothEdgesOfSecondaryScreen() {
+        let visible = NSRect(x: -1440, y: 120, width: 1440, height: 850)
+        for x in [-1440, -720, -26] {
+            let anchor = NSRect(x: x, y: 970, width: 26, height: 24)
+            let frame = StatusController.panelFrame(anchor: anchor, size: NSSize(width: 358, height: 430),
+                                                    visible: visible)
+            XCTAssertTrue(visible.contains(frame))
+            XCTAssertEqual(frame.maxY, anchor.minY - 6)
+        }
+    }
+
     private static let themes: [(String, NSAppearance.Name, ColorScheme)] = [
         ("light", .aqua, .light), ("dark", .darkAqua, .dark),
         ("light-contrast", .accessibilityHighContrastAqua, .light),

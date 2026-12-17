@@ -1,5 +1,7 @@
 # Improvement backlog (prioritized, 2026-12-15)
 
+**Round 9 · 0.3.1 build 13** · [Review](CRUCIBLE_2026-12-17_R9.md). Record a continuously moving fixture across display changes and interrupt audio on a dedicated device. Check frame intervals, audio drift, preserved media and menu focus in every run.
+
 **Round 8 · 0.3.1 build 12** · [Review](CRUCIBLE_2026-12-17_R8.md). Compare a visible source with the same synthetic window hidden, logging source draws, frame callbacks and writer stalls on a dedicated display. Require full duration, no backward timestamps, no gaps over 0.5 seconds for continuous motion and a playable recovery file after interruption.
 
 **Round 7 · 0.3.1 build 11** · [Review](CRUCIBLE_2026-12-17_R7.md). Repeat the complete moving window trial with more startup space and track menu changes separately from focus loss. Keep the duration, full decode and 0.5-second cadence requirements. Require all 40 requested visibility changes per launch.
