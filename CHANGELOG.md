@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The capture probe now checks the longest frame interval as well as the number of frames. [Round 5 results and open checks](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
+
 Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.
 
 The window probe now decodes every recording and flags sparse motion even when file duration looks correct. The intermittent frame delivery issue remains open.

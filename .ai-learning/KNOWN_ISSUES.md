@@ -1,5 +1,7 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
+**Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
+
 - No Developer ID certificate on the build Mac: builds are signed with the Apple Development identity (install.sh) or ad hoc, and cannot be notarized. Public binary distribution is blocked on a Developer ID Application certificate.
 - Not verified with a person at the screen this cycle: the floating preview in the running app (hover pause, Escape, drag-out, Liquid Glass look on macOS 26/27), clipboard-only Save, Move to Trash, File → Open Recent, status item states, the permission card on a fresh Mac (request, deny, re-grant), and click highlighting in a real recording.
 - Long-duration recording (2 h at 1080p), audio sync with system audio + mic, the window-picker flow, real Retina/mixed-scale/portrait displays (only two 1× displays here), VoiceOver end-to-end and Intel hardware remain unverified. Longest verified run: 60 s at 1080p30 (1743 frames, 29.0 fps).

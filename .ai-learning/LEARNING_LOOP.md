@@ -13,7 +13,7 @@ Run `python3 -B .ai-learning/loop.py` from the project root to see the next expe
 
 ## How results change the next run
 
-A blocker remains first until a matched pass addresses it. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
+Each blocked fixture stays visible until a measured pass matches its metric, unit, direction and fixture. A pass on a second fixture cannot clear the first. Use the listed round and note to recover the original conditions. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
 
 ## Five experiments from round 4
 
@@ -26,3 +26,15 @@ A blocker remains first until a matched pass addresses it. A numerical change in
 | Certification | Use a generated pattern, cancel local sharing and reopen History. | Check the original pixels, folder and file count, with no clipboard output. |
 
 [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md) · [Append-only observations](experiments.jsonl) · [Open work](IMPROVEMENT_BACKLOG.md)
+
+## Five experiments from round 5
+
+[Evidence and remaining risks](CRUCIBLE_2026-12-16_R5.md). Run the ranked plan first to see any earlier blockers.
+
+| Pass | Next experiment | Decision check |
+| --- | --- | --- |
+| Destruction | Run the same capture under occlusion and foreground load on a second display. | Match the original five settings and log both delivered and decoded frame gaps. |
+| Reconstruction | Force an interrupted final write while another recording owns the requested name. | Check that the old movie remains playable and the new one has a distinct recovery path. |
+| Acceleration | Interleave layer and window updates with an unchanged control at 30 and 60 Hz. | Reject a timing change if the control improves equally or the longest gap worsens. |
+| Refinement | Trigger a menu capture using only keys with Reduce Motion enabled. | Check the selected mode is announced and Escape restores menu focus. |
+| Certification | Cancel a local share of a generated image, reopen History and clear that entry. | Verify the original survives and no private metadata appears in the exported copy. |

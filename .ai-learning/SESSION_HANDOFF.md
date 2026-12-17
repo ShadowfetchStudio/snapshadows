@@ -1,5 +1,7 @@
 # Session handoff
 
+**Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). The capture probe now checks the longest frame interval as well as the number of frames.
+
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
 
 Removed the popover transition animation so rapid presses reliably reopen the controls. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.

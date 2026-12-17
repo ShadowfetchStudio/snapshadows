@@ -1,5 +1,7 @@
 # Improvement backlog (prioritized, 2026-12-15)
 
+**Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
+
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
 
 1. Owner: one hands-on pass of the 0.2 flows (floating preview, clipboard-only Save, Trash, Open Recent, permission card on a fresh account, status item colors). Record results in TEST_HISTORY.

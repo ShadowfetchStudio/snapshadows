@@ -1,5 +1,7 @@
 # Verification
 
+[Round 5](../.ai-learning/CRUCIBLE_2026-12-16_R5.md) · The capture probe now checks the longest frame interval as well as the number of frames. A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
+
 ## 0.2.1 build 4 · 2026-12-15
 
 On Apple silicon with Xcode 27.1, the afb3c94 baseline passed 44 tests in 6.98 s. The candidate passed 46 tests in 8.06 s including 100 rapid folder changes, upgrade preferences, accessibility labels, and 39 PNG attachments. Direct PNG writes to this external volume blocked the test host. The test script now exports attachments after XCTest exits. A first refresh assertion compared absolute temporary paths. The passing test verifies the file and its parent folder instead.

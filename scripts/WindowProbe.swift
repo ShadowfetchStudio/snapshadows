@@ -158,9 +158,18 @@ struct WindowProbe {
             guard reader.canAdd(output) else { throw CaptureIssue.invalidMovie }
             reader.add(output)
             guard reader.startReading() else { throw CaptureIssue.invalidMovie }
-            var frames = 0
-            while autoreleasepool(invoking: { output.copyNextSampleBuffer() != nil }) { frames += 1 }
-            print("Pattern updates \(ticks), decoded frames \(frames)")
+            var cadence = MotionCadence()
+            while let pts = autoreleasepool(invoking: {
+                output.copyNextSampleBuffer().map { CMSampleBufferGetPresentationTimeStamp($0).seconds }
+            }) {
+                try cadence.add(pts)
+            }
+            let frames = cadence.frames
+            let gap = cadence.longestGap(through: info.duration)
+            print("Pattern updates \(ticks), decoded frames \(frames), longest gap \(gap) s")
+            if gap > MotionCadence.maximumGap {
+                sparse.append("\(preset.label)@\(rate.rawValue) exceeded the moving-pattern gap limit with \(gap) s")
+            }
             // A full-duration container can conceal a nearly empty video track.
             // This motion check applies to this changing fixture only. Static user
             // recordings legitimately have variable frame rates.
@@ -258,5 +267,25 @@ struct WindowProbe {
             throw CaptureIssue.recording("The crop did not place the marker at the expected coordinates.")
         }
         print("Region PNG \(result.pixels), verified upper-left marker at \(screen.backingScaleFactor)×.")
+    }
+}
+
+// This budget only applies to the constantly moving probe window. A real
+// recording of a static window can legitimately have long frame intervals.
+private struct MotionCadence {
+    static let maximumGap = 0.5
+    private(set) var frames = 0
+    private var previous = 0.0
+    private var largest = 0.0
+
+    mutating func add(_ seconds: Double) throws {
+        guard seconds.isFinite, seconds >= previous else { throw CaptureIssue.invalidMovie }
+        largest = max(largest, seconds - previous)
+        previous = seconds
+        frames += 1
+    }
+
+    func longestGap(through duration: Double) -> Double {
+        max(largest, duration - previous)
     }
 }

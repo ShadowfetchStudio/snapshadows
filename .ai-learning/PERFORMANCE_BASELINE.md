@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
+
 Machine: Apple silicon, macOS 27.2, Xcode 27.1. Probe window 1920 × 1080 points at 1×, constantly animating, no audio.
 
 | Date | Run | Preset | Dimensions | Duration | Nominal fps | Bytes |
