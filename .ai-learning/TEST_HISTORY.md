@@ -1,5 +1,7 @@
 # Test history
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The baseline passed 99 XCTest cases. The new stalled-writer case then failed on the prior behavior. Build 17 passed all 101 cases. See the recording evidence below.
+
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). All 99 tests passed. Thread Sanitizer reported nothing across 28 recording and coordinator tests. Own-process audio runs saved 374.0 s and 165.8 s of 720 s and 660 s before macOS purged storage. Hidden-window trials saved 30.13 s and 30.07 s. Capture tests used only the test processes' own windows and sound, never the microphone.
 
 **Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). All 94 tests passed. All 100 rapid stops produced decodable movies with no partials. Separate connection replacement, stalled replacement and Stop during replacement tests produced readable movies. The static and six motion presets passed. Capture tests used only generated windows, without microphone or system audio.

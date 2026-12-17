@@ -4,6 +4,21 @@ import ScreenCaptureKit
 @testable import SnapShadows
 
 final class RecordingTests: XCTestCase {
+    func testWriterProgressRequiresNeitherBytesNorTimeToAdvanceForTwelveSeconds() {
+        let origin = SuspendingClock.now
+        var monitor = AudioProgressMonitor()
+        var status = RecordingStatus()
+        XCTAssertFalse(monitor.observe(status, at: origin))
+        XCTAssertFalse(monitor.observe(status, at: origin.advanced(by: .milliseconds(11999))))
+        XCTAssertTrue(monitor.observe(status, at: origin.advanced(by: .seconds(12))))
+        status.elapsed = 5
+        XCTAssertFalse(monitor.observe(status, at: origin.advanced(by: .seconds(13))))
+        status.elapsed = 0
+        XCTAssertTrue(monitor.observe(status, at: origin.advanced(by: .seconds(25))))
+        status.bytes = 1
+        XCTAssertFalse(monitor.observe(status, at: origin.advanced(by: .seconds(26))))
+    }
+
     func testServiceSilenceRefreshesOnlyOnceBeforePreservingFootage() {
         XCTAssertEqual(CaptureSilence.action(age: .nan, refreshed: false), .wait)
         XCTAssertEqual(CaptureSilence.action(age: 1.99, refreshed: false), .wait)

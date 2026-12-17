@@ -144,6 +144,7 @@ enum AudioSync {
             guard let capture, capture.phase == .recording, driver == nil else { return }
             driver = Task { @MainActor in
                 let began = ContinuousClock.now
+                var nextSample = 60.0
                 var paused = false, resumed = pauseFor <= 0
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
@@ -158,7 +159,8 @@ enum AudioSync {
                         try? tone.engine.start()
                         print(String(format: "RESUME wall=%.2f host=%.4f", wall, CACurrentMediaTime() - origin))
                     }
-                    if Int(wall * 4) % 240 == 0 {
+                    if wall >= nextSample {
+                        nextSample = (floor(wall / 60) + 1) * 60
                         let memory = ProcessSample.memory()
                         print(String(format: "SAMPLE wall=%.1f media=%.2f bytes=%lld footprint_mb=%.1f cpu_s=%.2f",
                                      wall, capture.progress.elapsed, capture.progress.bytes, memory.footprint,
@@ -168,7 +170,12 @@ enum AudioSync {
                        let stream = Mirror(reflecting: recorder).children.first(where: { $0.label == "stream" })?.value as? SCStream {
                         session = nil
                         print(String(format: "EXTERNAL_END wall=%.2f", wall))
-                        stream.stopCapture { error in print("EXTERNAL_END stopped error=\(error.map { "\($0)" } ?? "none")") }
+                        do {
+                            try await stream.stopCapture()
+                            print("EXTERNAL_END stopped error=none")
+                        } catch {
+                            print("EXTERNAL_END stopped error=\(error)")
+                        }
                     }
                     if wall >= Double(seconds) {
                         stopAt = .now

@@ -1,5 +1,7 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
+**Round 13 · build 17** · An audio writer that reports no progress for 12 seconds raises a warning. Increasing byte counts can mask frozen video and batched reports may cause false alarms. The warning clears on progress and does not stop capture. Microphone and other applications, manual clicks, spoken feedback and the 30-minute sound test remain unverified.
+
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). macOS still ends recordings under startup-disk pressure, and the app can now only warn. Audio recordings have no stall check or reconnect. Synchronization was measured over at most 374 s with one tone source. The microphone, other applications' sound, VoiceOver and physical menu clicks remain open.
 
 **Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). Recovery cannot reconstruct lost frames. Sources that omit idle notifications could trigger a false stop. Real display changes, microphone and system audio, VoiceOver and physical menu clicks remain open.

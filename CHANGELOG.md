@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Build 17 shows a warning in the menu bar and recording panel if macOS reports neither more recorded time nor more bytes for 12 seconds during audio recording. Stop remains available. Progress clears the warning. The test runner now builds both audio and silent probes and reports interrupted captures as failed checks after inspecting the saved movie.
+
 A recording with audio that macOS ends early now says so instead of looking like a normal save. Hiding the app or the recorded window no longer stops a silent recording. Silent 60 fps recording now averages 60 fps on a 100 Hz display instead of about 56. [Round 12 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
 
 Silent recording now checks for a stalled capture service and preserves usable footage when callbacks stop. The menu panel ignores stale mouse and keyboard events from an earlier opening. [Round 11 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R11.md).

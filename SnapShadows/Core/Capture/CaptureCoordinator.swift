@@ -198,11 +198,16 @@ final class CaptureCoordinator {
         watchTask?.cancel()
         watchTask = Task { [weak self] in
             var ticks = 0
+            var monitor = AudioProgressMonitor()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self, self.lifecycle.token == id, self.phase == .recording,
                       let recorder = self.recorder else { return }
-                self.progress = recorder.status
+                var sample = recorder.status
+                if self.request?.video.expectsAudio == true {
+                    sample.isStalled = monitor.observe(sample, at: .now)
+                }
+                self.progress = sample
                 self.changed?()
                 ticks += 1
                 if ticks.isMultiple(of: 4), let windowID = self.windowID, Self.windowExists(windowID) == false {

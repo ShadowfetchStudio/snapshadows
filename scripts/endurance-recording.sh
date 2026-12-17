@@ -1,6 +1,8 @@
 #!/bin/bash
 # Long recording through the app's capture, recording and storage code, then a full decode.
-# Records only this harness's own window, which stays hidden below the desktop picture.
+# Records only this harness's own content, hidden below the desktop picture.
+# MODE=audio plays and records only this process's quiet tone at 1080p. No microphone.
+# MODE=build compiles without starting capture.
 # Needs a logged-in GUI session; no screen-recording permission or prompt is involved.
 #
 #   scripts/endurance-recording.sh [output-folder]
@@ -17,18 +19,37 @@ preset="${PRESET:-1080}"
 fps="${FPS:-60}"
 duration="${SECONDS_TO_RECORD:-1800}"
 width="${WIDTH:-1920}"
+mode="${MODE:-silent}"
+case "$mode" in
+    silent|audio|build) ;;
+    *) echo "Choose MODE=silent, audio or build." >&2; exit 2 ;;
+esac
 run=$(mktemp -d "$root/Run-XXXXXX")
 log="$run/endurance.log"
 printf 'Movies and log will remain in %s\n' "$run"
 xcrun swiftc -O -swift-version 6 -parse-as-library -target "$(uname -m)-apple-macosx15.0" \
   SnapShadows/App/PreferenceStore.swift SnapShadows/Core/Permissions/*.swift \
   SnapShadows/Core/Capture/*.swift SnapShadows/Core/Storage/*.swift \
-  SnapShadows/Core/Recording/*.swift scripts/RecordingEndurance.swift -o "$run/RecordingEndurance"
+  SnapShadows/Core/Recording/*.swift scripts/RecordingEndurance.swift scripts/AudioSync.swift \
+  -o "$run/RecordingEndurance"
+[[ "$mode" != build ]] || exit 0
 { uptime; sw_vers -productVersion; } | tee "$log"
-"$run/RecordingEndurance" record "$run" "$preset" "$fps" "$duration" "$width" | tee -a "$log"
+if [[ "$mode" == audio ]]; then
+    "$run/RecordingEndurance" audio "$run" "$fps" "$duration" | tee -a "$log"
+else
+    "$run/RecordingEndurance" record "$run" "$preset" "$fps" "$duration" "$width" | tee -a "$log"
+fi
 movie=$(sed -n 's/^RESULT file=\(.*\) pixels=.*/\1/p' "$log")
 [[ -f "$movie" ]] || { echo "No movie was published." >&2; exit 1; }
-PATTERN_WINDOW_WIDTH="$width" "$run/RecordingEndurance" analyze "$movie" | tee -a "$log"
+if [[ "$mode" == audio ]]; then
+    "$run/RecordingEndurance" analyze-audio "$movie" | tee -a "$log"
+else
+    PATTERN_WINDOW_WIDTH="$width" "$run/RecordingEndurance" analyze "$movie" | tee -a "$log"
+fi
 if command -v ffprobe >/dev/null && command -v ffmpeg >/dev/null; then
     scripts/verify-movies.sh "$movie" | tee -a "$log"
+fi
+if grep -q '^INTERRUPTION ' "$log"; then
+    echo "Capture reported an interruption. Review the retained movie and log." >&2
+    exit 1
 fi

@@ -110,6 +110,19 @@ The app does not offer pause, OCR, a history library, annotation or trimming.
 
 See the [engineering report](ENGINEERING-0.2.3.md) and [workflow evidence](../.ai-learning/REVIEW-0.2.3.md).
 
+## Round 13 recording checks
+
+Use a scratch folder on a Mac with a logged-in GUI session. The default is silent. Audio mode generates a quiet tone and captures only this process, with its 1080p preset and no microphone. It ignores WIDTH and PRESET. Leave the system volume alone.
+
+```sh
+MODE=build ./scripts/endurance-recording.sh /path/to/scratch
+SECONDS_TO_RECORD=12 FPS=30 WIDTH=1280 ./scripts/endurance-recording.sh /path/to/scratch
+MODE=audio FPS=30 SECONDS_TO_RECORD=600 ./scripts/endurance-recording.sh /path/to/scratch
+END_AT=16 MODE=audio FPS=30 SECONDS_TO_RECORD=35 ./scripts/endurance-recording.sh /path/to/scratch
+```
+
+The last command injects an early end. Require an interruption notice, a playable retained movie and a nonzero exit. A compile failure or missing movie is not a pass. Compare actual and requested durations. Inspect the analyzer output for timestamp gaps, drift and audio edges even when the script succeeds. A flat-counter warning is tested separately in RecordingCoordinatorTests. Never infer microphone coverage from these checks.
+
 ## Crucible 2026-12-16
 
 [Full report](../.ai-learning/CRUCIBLE_2026-12-16.md). Automated coverage of the open checks above, without a person at the screen:

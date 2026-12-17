@@ -272,9 +272,28 @@ struct MovieInfo: Equatable, Sendable {
     let nominalFPS: Float
 }
 
+/// SCRecordingOutput can batch updates. A flat sample is a reason to check progress,
+/// never proof that the source stopped or that a movie should be ended.
+struct AudioProgressMonitor {
+    private var lastAdvance: SuspendingClock.Instant?
+    private var longest: TimeInterval = 0
+    private var largest: Int64 = 0
+
+    mutating func observe(_ status: RecordingStatus, at now: SuspendingClock.Instant) -> Bool {
+        if lastAdvance == nil || status.elapsed > longest || status.bytes > largest {
+            lastAdvance = now
+            longest = max(longest, status.elapsed)
+            largest = max(largest, status.bytes)
+        }
+        guard let lastAdvance else { return false }
+        return lastAdvance.duration(to: now) >= .seconds(12)
+    }
+}
+
 struct RecordingStatus: Equatable, Sendable {
     var elapsed: TimeInterval = 0
     var bytes: Int64 = 0
+    var isStalled = false
 
     static func timestamp(_ seconds: TimeInterval) -> String {
         let total = seconds.isFinite && seconds > 0 && seconds < 1e12 ? Int(seconds) : 0

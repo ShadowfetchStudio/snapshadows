@@ -156,6 +156,41 @@ final class RecordingCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testAudioProgressWarningLeavesStopAvailableAndClearsOnGrowth() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target()),
+                                         store: MediaStore(capacity: { _ in 4 * Self.gib }), makeSession: { session })
+        let request = CaptureRequest(mode: .recording, target: .display, folder: folder,
+                                     video: RecordingOptions(systemAudio: true))
+        XCTAssertTrue(capture.start(request))
+        defer { capture.stop() }
+        let deadline = SuspendingClock.now.advanced(by: .seconds(18))
+        while !capture.progress.isStalled && SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(capture.progress.isStalled)
+        XCTAssertEqual(session.stops, 0)
+        XCTAssertTrue(capture.canStop)
+        session.status.bytes += 512
+        let resumed = SuspendingClock.now.advanced(by: .seconds(3))
+        while capture.progress.isStalled && SuspendingClock.now < resumed {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertFalse(capture.progress.isStalled)
+        XCTAssertNil(capture.interruption)
+        await withCheckedContinuation { done in
+            capture.completed = { _, _, warning in
+                XCTAssertNil(warning)
+                done.resume()
+            }
+            capture.stop()
+        }
+        XCTAssertEqual(session.stops, 1)
+    }
+
+    @MainActor
     func testLowDiskDuringARecordingStopsAndSavesWhatWasRecorded() async throws {
         let folder = try TestFolder.make()
         defer { try? FileManager.default.removeItem(at: folder) }

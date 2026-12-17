@@ -282,7 +282,9 @@ struct RecordingEndurance {
                 var lastTicks = ticks0
                 let began = ContinuousClock.now
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    // Don't round short or non-multiple runs up to the next sample interval.
+                    let wake = min(last.advanced(by: .seconds(10)), began.advanced(by: .seconds(seconds)))
+                    do { try await Task.sleep(until: wake, clock: .continuous) } catch { return }
                     let now = ContinuousClock.now
                     let wall = (now - began) / .seconds(1)
                     let memory = ProcessSample.memory()

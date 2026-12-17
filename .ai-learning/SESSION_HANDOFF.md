@@ -1,5 +1,7 @@
 # Session handoff
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The baseline passed 99 XCTest cases. The new stalled-writer case then failed on the prior behavior. Build 17 passed all 101 cases. See the recording evidence below.
+
 **Round 12 · 0.3.1 build 16** · [Review](CRUCIBLE_2026-12-17_R12.md). A recording with audio that macOS ends early now says so instead of looking like a normal save. Hiding the app or the recorded window no longer stops a silent recording. Silent 60 fps recording now averages 60 fps on a 100 Hz display instead of about 56. macOS still ends recordings under startup-disk pressure, and the app can now only warn. Audio recordings have no stall check or reconnect. Synchronization was measured over at most 374 s with one tone source. The microphone, other applications' sound, VoiceOver and physical menu clicks remain open.
 
 **Round 11 · 0.3.1 build 15** · [Review](CRUCIBLE_2026-12-17_R11.md). Silent recording now checks for a stalled capture service and preserves usable footage when callbacks stop. The menu panel ignores stale mouse and keyboard events from an earlier opening. Recovery cannot reconstruct lost frames. Sources that omit idle notifications could trigger a false stop. Real display changes, microphone and system audio, VoiceOver and physical menu clicks remain open.

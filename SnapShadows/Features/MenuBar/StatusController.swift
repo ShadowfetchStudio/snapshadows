@@ -131,6 +131,10 @@ final class StatusController: NSObject {
             button.imagePosition = .imageLeading
             button.title = " " + model.capture.progress.clock
             tooltip = "Recording \(model.capture.progress.clock). Click for options, right-click to stop."
+            if model.capture.progress.isStalled {
+                button.title = " ! " + model.capture.progress.clock
+                tooltip = "No recording progress reported for 12 seconds. Click to check or stop."
+            }
         case .countdown(let remaining):
             button.imagePosition = .imageLeading
             button.title = " \(remaining)"

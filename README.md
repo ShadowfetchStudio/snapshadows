@@ -3,7 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 16** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Existing downloads are unchanged.
+**0.3.1 build 17** · [Round 13 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R13.md). Certification remains blocked. Existing downloads are unchanged.
+
+**Audio progress** · An exclamation mark beside the timer means neither recorded time nor file size has increased for 12 seconds. Open the menu and check the source. You can stop and review the file. The warning clears when either measure increases. A progressing timer does not rule out frozen video.
 
 **Recording check** · Build 12 saved a full 30-minute silent movie, but a moving-window test showed pauses up to 4.21 seconds. With audio enabled, macOS still handles recording and low startup-disk space can stop it early; SnapShadows now warns when that happens and keeps what was recorded. Keep free space on both volumes and check playback. If the capture connection drops, the silent recorder can reconnect once to the same selection and warns about possible gaps. Hiding the app or window you are recording pauses the picture instead of ending the recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
 
