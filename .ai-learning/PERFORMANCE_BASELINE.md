@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Peak draw gaps in the three long attempts were 22.6, 20.7 and 21.5 ms with no occluded draws. The corresponding video gaps were 43.3, 66.7 and 40.0 ms. All 15 short preset trials stayed below 69 ms. The rapid-stop harness saved 100 of 100 recordings, left no staging files and took at most 171 ms to finish a stop. Footprint rose from 36.7 to 43.1 MiB. The isolated menu exposed one named control. A single app process scan reported zero leaks.
+
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
 
 Machine: Apple silicon, macOS 27.2, Xcode 27.1. Probe window 1920 × 1080 points at 1×, constantly animating, no audio.

@@ -7,10 +7,29 @@ import AVFoundation
 
 private final class Pattern: NSView {
     private(set) var draws = 0
+    private var previousDraw: TimeInterval?
+    private(set) var longestDrawGap: TimeInterval = 0
+    private(set) var occludedDraws = 0
+
+    func beginMeasurement() {
+        previousDraw = ProcessInfo.processInfo.systemUptime
+        longestDrawGap = 0
+        occludedDraws = 0
+    }
+
+    var drawGapIncludingTail: TimeInterval {
+        let now = ProcessInfo.processInfo.systemUptime
+        return max(longestDrawGap, now - (previousDraw ?? now))
+    }
+
     var tick = 0 { didSet { needsDisplay = true } }
     override var isOpaque: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let previousDraw { longestDrawGap = max(longestDrawGap, now - previousDraw) }
+        previousDraw = now
+        if window?.occlusionState.contains(.visible) == false { occludedDraws += 1 }
         draws += 1
         let navy = NSColor(srgbRed: 0.035, green: 0.07, blue: 0.16, alpha: 1)
         let indigo = NSColor(srgbRed: 0.17, green: 0.21, blue: 0.48, alpha: 1)
@@ -140,12 +159,14 @@ struct WindowProbe {
         }
         var sparse: [String] = []
         for (preset, rate, seconds) in runs {
+            pattern.beginMeasurement()
             let tick = pattern.draws
             let saved = try await exercise(coordinator, mode: .recording, preset: preset, rate: rate,
                                            seconds: seconds, folder: folder)
             guard let info = saved.movie else { throw CaptureIssue.invalidMovie }
             print("MOV \(preset.label)@\(rate.rawValue) \(saved.pixels), \(String(format: "%.3f", info.duration)) s, \(info.nominalFPS) nominal FPS, \(info.audioTracks) audio tracks, \(saved.byteCount) bytes")
             let ticks = pattern.draws - tick
+            print("Source draw gap \(pattern.drawGapIncludingTail) s, occluded draws \(pattern.occludedDraws)/\(ticks)")
             let asset = AVURLAsset(url: saved.url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
                 throw CaptureIssue.invalidMovie

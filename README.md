@@ -3,9 +3,9 @@
 </p>
 <h1 align="center">SnapShadows</h1>
 
-**Source candidate · 0.3.1 build 10** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R5.md). Existing downloads are unchanged.
+**Source candidate · 0.3.1 build 10** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R6.md). Existing downloads are unchanged.
 
-**Recording check** · The generated motion test found gaps of up to 4.185 seconds under load. Check playback before relying on a recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
+**Recording check** · The generated motion test found gaps of up to 4.185 seconds under load. Check playback before relying on a recording. See [capture results and limitations](.ai-learning/CRUCIBLE_2026-12-17_R6.md).
 
 <p align="center"><strong>Capture without compromise.</strong><br>Native screenshots and screen recording for macOS, by ShadowCode.</p>
 
@@ -140,4 +140,4 @@ Read the [implementation notes](docs/IMPLEMENTATION.md), [verification checklist
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 5 findings](.ai-learning/CRUCIBLE_2026-12-16_R5.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 6 findings](.ai-learning/CRUCIBLE_2026-12-17_R6.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

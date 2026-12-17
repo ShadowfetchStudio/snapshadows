@@ -1,5 +1,7 @@
 # Improvement backlog (prioritized, 2026-12-15)
 
+**Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Repeat both durations with more startup storage available and retain simultaneous source and encoded timestamps. Require full duration, a complete decode and no interval above 0.5 seconds on the moving pattern.
+
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
 
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.

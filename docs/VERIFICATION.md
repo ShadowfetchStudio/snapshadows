@@ -1,5 +1,7 @@
 # Verification
 
+[Round 6](../.ai-learning/CRUCIBLE_2026-12-17_R6.md) · All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning. Long capture remains blocked. macOS may interrupt recording even when the chosen destination has ample space.
+
 [Round 5](../.ai-learning/CRUCIBLE_2026-12-16_R5.md) · The capture probe now checks the longest frame interval as well as the number of frames. A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
 
 ## 0.2.1 build 4 · 2026-12-15

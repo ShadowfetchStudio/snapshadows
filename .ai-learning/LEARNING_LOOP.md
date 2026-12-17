@@ -1,5 +1,7 @@
 # SnapShadows continuous review
 
+**Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Repeat both durations with more startup storage available and retain simultaneous source and encoded timestamps. Require full duration, a complete decode and no interval above 0.5 seconds on the moving pattern.
+
 Run `python3 -B .ai-learning/loop.py` from the project root to see the next experiments. Start with the first unresolved user risk. Read the cited evidence and [existing lessons](LEARNINGS.md) before changing code. Priority reflects the latest evidence for each case. This plan is separate from the two human scorecards.
 
 ## Run a review

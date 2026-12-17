@@ -1,5 +1,7 @@
 # Test history
 
+**Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). All 82 tests passed. Independent checks decoded all 118 generated movies. Default FFmpeg output timing initially produced duplicate timestamp warnings. Passing through the input time base removed those warnings. Packet checks found strictly increasing decode timestamps and unique presentation timestamps in every file. The short clips and incomplete runs do not clear the earlier 4.185-second gap.
+
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). The capture probe now checks the longest frame interval as well as the number of frames.
 
 Removed the popover transition animation so rapid presses reliably reopen the controls. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.

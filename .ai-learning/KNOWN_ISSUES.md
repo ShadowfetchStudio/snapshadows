@@ -1,5 +1,7 @@
 # Known issues and open risks (updated 2026-12-15, 0.2.0)
 
+**Round 6 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-17_R6.md). Long capture remains blocked. macOS may interrupt recording even when the chosen destination has ample space.
+
 **Round 5 · 0.3.1 build 10** · [Review](CRUCIBLE_2026-12-16_R5.md). A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.
 
 - No Developer ID certificate on the build Mac: builds are signed with the Apple Development identity (install.sh) or ad hoc, and cannot be notarized. Public binary distribution is blocked on a Developer ID Application certificate.

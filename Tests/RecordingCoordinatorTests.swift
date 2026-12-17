@@ -220,6 +220,31 @@ final class RecordingCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testSystemStorageStopPreservesWarningAndNextRecordingStartsClean() async throws {
+        let folder = try TestFolder.make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stopped = ScriptedSession()
+        let retry = ScriptedSession()
+        let capture = CaptureCoordinator(permissions: Allowed(), selector: ImmediateTarget(target(displayID: 1)),
+                                         store: MediaStore(capacity: { _ in 256 * Self.gib }),
+                                         makeSession: { stopped.file == nil ? stopped : retry })
+        let error = NSError(domain: SCStreamErrorDomain, code: -3822)
+        let notice = CaptureIssue.explaining(error).localizedDescription
+        let first = await record(capture, request(folder)) { _ in stopped.interrupt(notice) }
+        let saved = try XCTUnwrap(first.result?.get())
+        XCTAssertEqual(first.warning, CaptureIssue.lowSystemStorage.errorDescription)
+        XCTAssertEqual(stopped.stops, 1)
+        XCTAssertTrue(capture.isIdle)
+        let next = await record(capture, request(folder)) { $0.stop() }
+        let second = try XCTUnwrap(next.result?.get())
+        XCTAssertNil(next.warning)
+        XCTAssertNotEqual(saved.url, second.url)
+        XCTAssertEqual(try Data(contentsOf: saved.url), Data(repeating: 7, count: 64))
+        XCTAssertEqual(try contents(folder), [saved.url.lastPathComponent, second.url.lastPathComponent].sorted())
+        XCTAssertTrue(capture.isIdle)
+    }
+
+    @MainActor
     func testScreenAccessRevokedMidRecordingExplainsAndKeepsTheFile() async throws {
         let folder = try TestFolder.make()
         defer { try? FileManager.default.removeItem(at: folder) }
