@@ -1,5 +1,7 @@
 # Verification
 
+**Round 6 popover follow-up** · In six fresh launches of an isolated build 10 test copy, the popover missed 19, 0, 0, 0, 0, 0 expected states respectively in sets of 40 presses. The probe checks window geometry 420 ms after each Accessibility press. A missed toggle can shift subsequent expectations. The count measures mismatched states, not independent defects. The cause is unresolved. The probe now prints the press number and the expected and observed states on each mismatch.
+
 [Round 6](../.ai-learning/CRUCIBLE_2026-12-17_R6.md) · All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning. Long capture remains blocked. macOS may interrupt recording even when the chosen destination has ample space.
 
 [Round 5](../.ai-learning/CRUCIBLE_2026-12-16_R5.md) · The capture probe now checks the longest frame interval as well as the number of frames. A 30-minute moving test showed multi-second gaps. Recording continuity remains blocked.

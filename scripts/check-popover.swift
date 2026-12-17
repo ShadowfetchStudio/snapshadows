@@ -40,7 +40,12 @@ for index in 0..<40 {
         fail("Status item stopped responding.")
     }
     Thread.sleep(forTimeInterval: 0.42)
-    if visible() != index.isMultiple(of: 2) { misses += 1 }
+    let observed = visible()
+    let expected = index.isMultiple(of: 2)
+    if observed != expected {
+        misses += 1
+        print("Press \(index + 1) expected visible=\(expected), observed visible=\(observed)")
+    }
 }
 guard misses == 0 else { fail("Unexpected visibility after \(misses) of 40 presses.") }
 print("All 40 popover visibility checks passed.")

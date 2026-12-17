@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Repeated popover checks exposed intermittent visibility mismatches. The probe now identifies individual failing presses.
+
 All 100 rapid recording cycles saved a movie. macOS stopped all three longer recordings early with a low-storage warning. [Round 6 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R6.md).
 
 The capture probe now checks the longest frame interval as well as the number of frames. [Round 5 results and open checks](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
